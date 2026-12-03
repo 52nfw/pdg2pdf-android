@@ -181,6 +181,25 @@ cd pdg2pdf-android/pdg2pdf-android
 
 欢迎 issue、PR、样本包（脱敏后的失败样本最有价值）。请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交代码请附带能复现问题的测试——这个项目的规矩是"没测试的修复不算修复"。
 
+## English
+
+<details>
+<summary><b>PDG → PDF for Android — what it does</b></summary>
+
+Chaoxing / Duxiu ("读秀") exports scanned books as `PDG` page files, readable only in their proprietary viewer. This app converts those packages to plain PDF **on the phone**, offline.
+
+- Input: `.zip` / `.uvz` / `.cbz` (encrypted or not), a folder of `.pdg` files (recursive up to 25 levels), or a single page
+- Lossless by default: 1-bit scans are embedded as CCITT G4 / Flate, color pages keep their original JPEG stream — no re-encoding, no blurred text
+- Ships with a 61,366-entry password list (ZipCrypto + WinZip AES-128/192/256), tried locally; no network access at all (the app does not even request `INTERNET`)
+- Batch queue, foreground service so it keeps converting in the background, bookmarks from `bookcontents.dat`, metadata, filename templates
+- Architecture: Java UI → Chaquopy (CPython 3.12) → Python engine → native C decoder (`libpdg57f10.so`, arm64)
+
+Build: JDK 25 + Android SDK 36 + NDK 28.2, `./gradlew assembleDebug` inside `pdg2pdf-android/`. Details in [docs/BUILD.md](docs/BUILD.md).
+
+License: MIT for original code. Upstream notices in [NOTICE](NOTICE). This project converts files you already have; it does not distribute or provide any book content.
+
+</details>
+
 ## 许可与致谢
 
 自研部分以 **MIT** 许可发布，版权归 **小小随风**。改编来源、第三方组件与密码表出处见 [NOTICE](NOTICE)。
