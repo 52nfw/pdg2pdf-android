@@ -23,6 +23,7 @@ public class AboutActivity extends Activity {
         body.setText(buildText());
         Button close = findViewById(R.id.btn_about_close);
         close.setOnClickListener(v -> finish());
+        findViewById(R.id.row_repo).setOnClickListener(v -> MainActivity.openUrl(this, MainActivity.REPO_URL));
     }
 
     /** targetSdk 35+ 强制 edge-to-edge：不加状态栏/导航栏内边距，正文会顶进状态栏。 */
@@ -89,7 +90,8 @@ public class AboutActivity extends Activity {
                 .append("· 转换日志：jsonl 记最近 30 条（书名/页数/耗时/引擎/异常），可一键导出。\n\n")
 
                 .append("六、许可与署名\n")
-                .append("本项目自研代码以 MIT 许可发布，版权归 小小随风 所有；")
+                .append("本项目自研代码以 MIT 许可发布，版权归 小小随风 所有；源码地址 ")
+                .append(MainActivity.REPO_URL).append(" ，")
                 .append("上游 MIT 项目的原始版权声明按要求保留在 assets/licenses/LICENSE-pdg2pdf.txt，")
                 .append("第三方组件清单见 assets/licenses/THIRD_PARTY_NOTICES.md。\n")
                 .append("PDG 解码算法来自公开的 MIT 项目，仅用于格式兼容；请勿用于侵犯版权的内容。");

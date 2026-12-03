@@ -62,6 +62,18 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
+    /** 开源仓库地址，抽屉菜单与关于页共用同一处定义。 */
+    static final String REPO_URL = "https://github.com/52nfw/pdg2pdf-android";
+
+    /** 用系统浏览器打开链接；没有浏览器时给出提示而不是崩溃。 */
+    static void openUrl(Activity activity, String url) {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            android.widget.Toast.makeText(activity, "没有找到可用的浏览器", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     static {
         try {
             System.loadLibrary("pdg57f10");
@@ -1079,6 +1091,10 @@ public class MainActivity extends Activity {
         dialog.findViewById(R.id.menu_about).setOnClickListener(v -> {
             dialog.dismiss();
             startActivity(new Intent(this, AboutActivity.class));
+        });
+        dialog.findViewById(R.id.menu_repo).setOnClickListener(v -> {
+            dialog.dismiss();
+            openUrl(this, REPO_URL);
         });
         dialog.findViewById(R.id.menu_export_log).setOnClickListener(v -> {
             dialog.dismiss();
