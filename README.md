@@ -6,11 +6,11 @@
 
 不联网、不交服务器、不做有损重编码 —— 单色页按 CCITT G4 原样嵌入，彩色页保留 JPEG 原样。
 
-[![License](https://img.shields.io/badge/license-MIT-2E63DC)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%20arm64-3DDC84)](#系统要求)
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](pdg2pdf/)
-[![Release](https://img.shields.io/github/v/release/52nfw/pdg2pdf-android?color=2E63DC)](https://github.com/52nfw/pdg2pdf-android/releases/latest)
-[![Stars](https://img.shields.io/github/stars/52nfw/pdg2pdf-android?style=social)](https://github.com/52nfw/pdg2pdf-android/stargazers)
+[![License](docs/badges/license.svg)](LICENSE)
+[![Platform](docs/badges/platform.svg)](#系统要求)
+[![Python](docs/badges/python.svg)](pdg2pdf/)
+[![Tests](docs/badges/tests.svg)](docs/TESTING.md)
+[![Release](docs/badges/release.svg)](https://github.com/52nfw/pdg2pdf-android/releases/latest)
 
 [**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
 
