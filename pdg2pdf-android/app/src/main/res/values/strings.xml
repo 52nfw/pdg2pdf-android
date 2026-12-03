@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PDG 转 PDF</string>
+    <string name="app_title">PDG → PDF</string>
+    <string name="app_subtitle">超星扫描书无损转换 · ZIP / 文件夹批量 / 单页 · 自动书签与元数据</string>
+    <string name="step_source">选择书源</string>
+    <string name="step_password">密码表（可选）</string>
+    <string name="step_output">保存 PDF</string>
+    <string name="pick_zip">压缩包</string>
+    <string name="pick_folder">文件夹</string>
+    <string name="pick_single">单页 PDG</string>
+    <string name="pick_password">选择文件</string>
+    <string name="pick_output">选择位置</string>
+    <string name="no_book">尚未选择 · ZIP / UVZ 里带 .pdg 即可</string>
+    <string name="no_output">尚未选择保存位置</string>
+    <string name="password_none">已内置 61366 条密码，加密包自动尝试；内置不顶用就换成自己的密码表</string>
+    <string name="ready">准备就绪</string>
+    <string name="start">开始转换</string>
+    <string name="copyright">© 2026 小小随风 · 基于 MIT 许可的开源项目改编</string>
+</resources>
