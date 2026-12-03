@@ -77,7 +77,7 @@ java -cp /tmp/t NameRulesTest && java -cp /tmp/t ScanGuardTest && java -cp /tmp/
 - pypdf（BSD-3-Clause）、Pillow（HPND）、zlib（zlib License）、Python 3.12（PSF）；
 - 内置密码表参考 ShadowLibrary（SophIA）公开整理的读秀密码表与「按 GBK 编码试密码」的做法，仅使用公开密码数据，未引入其代码，也未使用其依赖的 Windows 闭源 `PdgView.dll`。
 
-完整清单见 `pdg2pdf-android/app/src/main/assets/licenses/`。
+完整清单见 `NOTICE` 与 `pdg2pdf-android/app/src/main/assets/licenses/`。
 
 ## 免责
 

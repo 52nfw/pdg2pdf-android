@@ -19,17 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-本项目改编自以下 MIT 项目，其原始版权声明与许可一并保留：
-
-pdg2pdf-linux — Copyright (c) 2026 dandelions
-  https://github.com/dandelions/pdg2pdf-linux
-  原始许可文本见 pdg2pdf-android/app/src/main/assets/licenses/LICENSE-pdg2pdf.txt
-
-pdg_decoder — Copyright (c) 100apps
-  https://github.com/100apps/pdg_decoder
-
-第三方组件（Chaquopy / Python / zlib / pypdf / Pillow 等）的许可与清单见
-pdg2pdf-android/app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md

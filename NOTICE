@@ -1,0 +1,35 @@
+# NOTICE
+
+本项目（PDG → PDF 安卓版）由 **小小随风** 以 MIT 许可发布，见 `LICENSE`。
+
+## 改编来源
+
+本项目的 Python 引擎与部分 Java 代码改编自以下 MIT 许可项目，其原始版权声明与许可文本一并保留：
+
+### pdg2pdf-linux
+
+- 版权：Copyright (c) 2026 dandelions
+- 来源：https://github.com/dandelions/pdg2pdf-linux
+- 许可：MIT
+- 原始许可全文：`pdg2pdf-android/app/src/main/assets/licenses/LICENSE-pdg2pdf.txt`
+- 使用方式：`pdg2pdf/` 下的 `cli.py`、`gui.py`、`__init__.py` 与上游逐字节相同，`converter.py`、`decoder.py` 在其基础上改写；Android 端的转换流程沿用其页序与 PDF 组装逻辑。
+
+### pdg_decoder
+
+- 版权：Copyright (c) 100apps
+- 来源：https://github.com/100apps/pdg_decoder
+- 许可：MIT
+- 使用方式：作为 PDG 57F10 / 00H / 02H 解密算法的参考实现，`native/pdg57f10/` 下的 C 代码为其算法的独立实现。
+
+### 密码表
+
+`pdg2pdf/builtin_passwords.txt`（61,366 条）由公开流传的读秀密码集合整理合并而成，参考了 ShadowLibrary（SophIA）公开整理的密码表与「按 GBK 编码试密码」的做法。本项目只使用其中的公开密码数据，未引入其代码，也未依赖其 Windows 闭源组件 `PdgView.dll`。
+
+## 第三方组件
+
+Chaquopy、CPython、zlib、pypdf、Pillow、AndroidX 等组件的许可与清单见
+`pdg2pdf-android/app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md`。
+
+## 免责
+
+本项目仅提供格式转换能力，不提供、不分发任何书籍内容。使用者应确保对所转换文件拥有合法使用权。
