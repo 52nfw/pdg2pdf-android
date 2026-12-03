@@ -1,0 +1,65 @@
+name: 🐞 转换失败 / Bug 报告
+description: 转不出来、崩了、结果不对，用这个
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请尽量填完整 —— 缺版本号和报错原文的 issue 基本查不下去。
+  - type: input
+    id: version
+    attributes:
+      label: App 版本
+      description: 「关于与开源许可」页第一行，或 APK 文件名里的版本号
+      placeholder: 1.19.6
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 手机型号与系统版本
+      placeholder: 小米 14 / Android 14
+    validations:
+      required: true
+  - type: dropdown
+    id: input_type
+    attributes:
+      label: 输入形式
+      options:
+        - ZIP / UVZ / CBZ 压缩包
+        - 文件夹（含子文件夹）
+        - 单个 PDG
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 具体现象
+      description: 报错原文请原样粘贴（不要截图代替文字，方便搜索）
+      placeholder: |
+        点了开始转换后弹窗：
+        RuntimeError: ...
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: 样本包信息
+      description: 包名（可打码末尾）、页数、是否加密。能附脱敏样本最有效
+      placeholder: |
+        包名：XXXXXXXX_15157201.zip
+        页数：383
+        加密：是（内置密码表命中）
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已在 Issues 里搜过，没有重复
+          required: true
+        - label: 我确认所转换的文件我有权使用
+          required: true

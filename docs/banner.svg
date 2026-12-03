@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-label="PDG to PDF for Android">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="0.55" stop-color="#13233C"/>
+      <stop offset="1" stop-color="#1B2E4E"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2E63DC" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#2E63DC" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M0 0H40V40" fill="none" stroke="#FFFFFF" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="420" fill="url(#bg)"/>
+  <rect width="1280" height="420" fill="url(#grid)"/>
+  <circle cx="1130" cy="60" r="260" fill="#2E63DC" fill-opacity="0.16"/>
+  <circle cx="180" cy="420" r="220" fill="#2E63DC" fill-opacity="0.10"/>
+  <rect x="0" y="0" width="1280" height="6" fill="url(#line)"/>
+
+  <text x="88" y="150" fill="#7FA6FF" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="20" letter-spacing="6">ANDROID · OFFLINE · LOSSLESS</text>
+
+  <text x="84" y="262" fill="#FFFFFF" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="96" font-weight="700" letter-spacing="-1">PDG → PDF</text>
+
+  <text x="88" y="316" fill="#B9C6DE" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="26">Chaoxing scan pages to PDF, right on your phone.</text>
+
+  <rect x="88" y="352" width="188" height="40" rx="20" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16"/>
+  <text x="112" y="379" fill="#DDE7FA" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18">github.com/52nfw</text>
+
+  <rect x="296" y="352" width="120" height="40" rx="20" fill="#2E63DC"/>
+  <text x="324" y="379" fill="#FFFFFF" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600">MIT</text>
+
+  <!-- simple page / arrow mark -->
+  <g transform="translate(1010,120)" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3" stroke-linejoin="round">
+    <path d="M0 0 h110 v150 h-110 z" stroke-opacity="0.35"/>
+    <path d="M14 26 h82 M14 54 h82 M14 82 h60" stroke-opacity="0.28"/>
+    <path d="M96 186 l64 -46 l-64 -46" stroke="#7FA6FF"/>
+  </g>
+</svg>

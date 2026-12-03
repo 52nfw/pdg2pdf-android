@@ -1,0 +1,66 @@
+# 测试说明
+
+这个项目的规矩：**没有测试的修复不算修复**。三类测试各管一段，都能在普通开发机上跑，不需要真机。
+
+## 1. Python 引擎（48 个用例）
+
+```bash
+cd pdg2pdf
+PYTHONPATH=. python3 -m pytest -q tests
+```
+
+系统依赖：`djvulibre-bin`（部分样本用 `ddjvu` 交叉验证解码结果）。
+
+```bash
+sudo apt-get install -y djvulibre-bin
+```
+
+覆盖重点：
+
+| 文件 | 测什么 |
+|---|---|
+| `test_converter.py` | 页序、元数据、密码命中、PDF 结构 |
+| `test_blank_pages.py` | `_is_blank_data()` 四种输入；整包空白时的报错文案不含 `unrecognized` |
+| 其余 | AES-CTR / ZipCrypto、TIFF 回退、命名规则 |
+
+如果要验证原生路径，把 `.so` 指过去：
+
+```bash
+PDG57F10_LIB=$PWD/../pdg57f10/libpdg57f10.so python3 -m pytest -q tests
+```
+
+## 2. Java 纯逻辑（host JVM，8 / 13 / 5）
+
+这些类不依赖 Android SDK，可以直接 `javac` 编、`java` 跑：
+
+```bash
+javac -d /tmp/t \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/{NameRules,ScanGuard,DocumentIds}.java \
+  pdg2pdf-android/tools/*.java
+
+java -cp /tmp/t NameRulesTest      # 8 项：模板变量、非法字符、空书名
+java -cp /tmp/t ScanGuardTest      # 13 项：深度 25/26、重复目录、预算边界
+java -cp /tmp/t DocumentIdsTest    # 5 项：两段/四段 URI 的 id 解析
+```
+
+`DocumentIdsTest` 里有一条**故意复现 bug** 的用例：四段 URI `content://auth/tree/<rootId>/document/<childId>`，期望拿到 `child001` 而不是 `rootId`。旧实现用 `DocumentsContract.isTreeUri()` 判断，对四段也返回 true，于是递归永远只扫第一层——这个 bug 在真机上表现为"开了递归开关却扫不出子目录"。
+
+## 3. 手工回归清单
+
+发版前在真机上过一遍：
+
+- [ ] 未加密 ZIP → 转成 PDF，页数与包内一致
+- [ ] AES 包（内置表可命中）→ 自动试出密码
+- [ ] 文件夹 + 开递归 → 扫到子目录里的包
+- [ ] 批量 3 个包 → 切后台，回来仍在跑
+- [ ] 整包全 `0xFF` 的壳包 → 报错文案是"纯空白数据"，不是 `unrecognized`
+- [ ] 侧边栏 / 关于页的 GitHub 入口 → 都能打开仓库
+- [ ] 版权行居中、点击无跳转
+
+## 加测试的姿势
+
+1. 先写一个**会红**的用例（复现问题本身，不是复现症状）
+2. 改代码让它变绿
+3. 确认没有把别的用例弄红
+
+Java 侧新增测试类时，放到 `pdg2pdf-android/tools/`，带 `main()` 直接跑，不引入 JUnit —— 目的是"clone 下来就能验"，不额外拉依赖。

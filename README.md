@@ -1,85 +1,192 @@
-# PDG → PDF（安卓版）
+<div align="center">
 
-把超星「读秀」导出的 PDG 扫描页转成 PDF 的安卓应用。ZIP / UVZ / CBZ 压缩包、含 `.pdg` 的文件夹、单个 PDG 都能转；单色页按 CCITT G4 / 1-bit Flate **原样嵌入**，彩色页保留 JPEG 原样，不做二次重编码，所以文件小、字迹不糊。
+<img src="docs/banner.svg" width="100%" alt="PDG → PDF · 安卓版">
 
-- 纯本地运行，不联网、不上传任何内容
-- 内置 61,366 条读秀密码表，加密包自动试密码（支持 ZipCrypto 与 WinZip AES-128/192/256）
-- 文件夹批量：可递归子文件夹（限 25 层、5 万条目预算），一本一本串行转
-- 前台服务 + 唤醒锁，切到后台也继续全速跑
-- 书签（`bookcontents.dat` / `meta.xml`）、书名/作者/出版社元数据、全书统一页宽
-- v1.18 起：文件名规则（压缩包名 / 书名_SS号 / 自定义模板）、失败清单、转换日志导出、左边缘滑入的侧边栏
-- v1.19.6：侧边栏与「关于与开源许可」页各有一个跳回本仓库的入口（同一套图标与行样式）
+**把超星「读秀」的 PDG 扫描页，在手机上直接变成 PDF。**
 
-## 目录结构
+不联网、不交服务器、不做有损重编码 —— 单色页按 CCITT G4 原样嵌入，彩色页保留 JPEG 原样。
+
+[![License](https://img.shields.io/badge/license-MIT-2E63DC)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android%20arm64-3DDC84)](#系统要求)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](pdg2pdf/)
+[![Release](https://img.shields.io/github/v/release/52nfw/pdg2pdf-android?color=2E63DC)](https://github.com/52nfw/pdg2pdf-android/releases/latest)
+[![Stars](https://img.shields.io/github/stars/52nfw/pdg2pdf-android?style=social)](https://github.com/52nfw/pdg2pdf-android/stargazers)
+
+[**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
+
+</div>
+
+---
+
+## 这是什么
+
+读秀导出的资料是 `PDG` 格式（`cov001.pdg`、`!00001.pdg`、`bok001.pdg`……），只能在特定阅读器里翻页，复制、批注、打印、传到手机上都别扭。市面上能转的工具基本都在 Windows 桌面上跑，还要挂一个闭源 DLL。
+
+这个项目把整条链路搬到了 Android：**选包 → 试密码 → 解码 → 拼 PDF**，全部在手机本地完成，一根网线都不用插。
+
+| 你手里是 | 它能不能吃 |
+|---|---|
+| `.zip` / `.uvz` / `.cbz` 压缩包（含加密包） | ✅ 自动识别超星命名族，自动试密码 |
+| 一个文件夹，里面散着 `.pdg` | ✅ 可选择「包含子文件夹」，最多 25 层 |
+| 单个 `.pdg` / `.jpg` / `.tif` | ✅ 单页转换 |
+| 一整排书，几十个包 | ✅ 批量串行，切后台继续跑 |
+
+## 为什么是它
+
+- **无损优先**。单色扫描页本来就是 1-bit 位图，直接按 CCITT G4 / Flate 塞进 PDF；彩色页把原 JPEG 流原样搬进去。不二次编码 = 字不糊、体积不膨胀。
+- **密码不是玄学**。内置 61,366 条读秀密码，按实际命中频率排序；ZipCrypto 与 WinZip AES-128/192/256 都支持，AES 走 PBKDF2-SHA1 校验，密码对不对一试便知。
+- **不联网**。没有账号、没有上传、没有统计。断网、飞行模式一样用。
+- **说人话的错误**。整包都是 0xFF 的「壳包」会直接告诉你"这个包没有正文"，而不是刷 383 行 `Skipped unrecognized file`。
+
+> 和桌面版 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 的关系：本项目起源于它，Python 引擎在它的骨架上改写，Android 端是全新的（Chaquopy 桥 + 原生解码器 + Java UI）。两者不是替代关系，是"同一套思路的两个壳"。
+
+## 功能一览
+
+| 能力 | 说明 |
+|---|---|
+| 三种输入 | 压缩包 / 文件夹（可选递归 25 层）/ 单页 |
+| 密码 | 内置 61,366 条，自动尝试；支持自定义密码表；「快速模式」只试前 1,285 条高频密码 |
+| 页面类型 | 57F10、00H、02H 双色页；10H、6xH 等彩色页；TIFF 兜底（G4 零重编码、LZW/PackBits 解码） |
+| 元数据 | 书名 / 作者 / 出版社 / 出版日期 / ISBN / SS 号 / 中图分类，来自 `meta.xml` |
+| 书签 | 读 `bookcontents.dat`，写进 PDF 大纲 |
+| 排版 | 全书统一页宽，等比缩放，不裁字 |
+| 批量 | 多包串行；失败清单（书名 + 原因）；转换日志（最近 30 条，可导出 jsonl） |
+| 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`，锁屏也继续 |
+| 命名 | 沿用压缩包名 / 智能「书名_SS号」/ 自定义模板（见下表） |
+| 界面 | 左边缘滑入侧边栏；设置项即时保存（手势返回也不丢） |
+
+命名模板可用字段：`{title}` `{author}` `{publisher}` `{pubdate}` `{isbn}` `{ssid}` `{pages}` `{clc}`
+
+## 工作原理
+
+```mermaid
+flowchart LR
+    A[ZIP / 文件夹 / 单页] --> B{加密?}
+    B -- ZipCrypto --> C[传统解密]
+    B -- WinZip AES --> D[PBKDF2-SHA1 + AES-CTR]
+    B -- 否 --> E[直接读]
+    C --> E
+    D --> E
+    E --> F[读 140 字节 PDG 头<br/>判断页类型]
+    F --> G{类型}
+    G -- 57F10 / 00H / 02H --> H[libpdg57f10.so<br/>C 原生解码]
+    G -- 10H / 6xH / TIFF --> I[Pillow / 自研 TIFF 回退]
+    H --> J[1-bit 位流 / JPEG 流]
+    I --> J
+    J --> K[pypdf 组装<br/>书签 + 元数据 + 统一页宽]
+    K --> L[PDF]
+```
+
+三层结构，各管一段：
 
 ```
-pdg2pdf/            Python 转换引擎（本仓库主体，可单独在桌面用）
-  pdg2pdf/*.py
-  pdg2pdf/builtin_passwords.txt   内置密码表（按命中频率排序）
-  tests/                          pytest 用例
-pdg2pdf-android/    Android 工程（Chaquopy + Java UI）
-  app/src/main/java/com/pdg2pdf/android/
-  app/src/main/python/            构建时由 ../pdg2pdf/pdg2pdf 同步进来的副本
-  app/src/main/jniLibs/arm64-v8a/libpdg57f10.so
-native/pdg57f10/    C 解码器源码（PDG 57F10 / 00H / 02H，AES-CTR）
+pdg2pdf/                 Python 引擎（也能在桌面单独跑）
+pdg2pdf-android/         Android 壳：Java UI + Chaquopy 桥
+native/pdg57f10/         C 解码器，arm64 预编译，构建时打进 jniLibs
 ```
 
-## 构建
+为什么解码要下沉到 C：PDG 的位平面变换在 Python 里逐块处理太慢，丢给原生库后 287 页从"能跑"变成"2 秒级"。Python 侧只负责解包、判类型、拼 PDF，失败才回退纯 Python 路径。
 
-依赖：JDK 25、Android SDK 36（build-tools 36.0.0）、NDK 28.2、Python 3.12（测试用）。
+## 快速开始
+
+1. 到 [Releases](https://github.com/52nfw/pdg2pdf-android/releases/latest) 下载 `PDG2PDF-vX.Y.Z-arm64-debug.apk`
+2. 手机上允许「安装未知来源应用」
+3. 打开 → 「选择书源」→ 选压缩包 / 文件夹 → 「开始转换」
+4. 默认输出到 `Download/BaiduNetdisk`，可在设置里改
+
+装不上、转不动、密码试不出来？先看 [常见问题](#常见问题)。
+
+## 自己编译
 
 ```bash
-export JAVA_HOME=/path/to/jdk25
-export ANDROID_HOME=/path/to/android-sdk
-cd pdg2pdf-android
+git clone https://github.com/52nfw/pdg2pdf-android.git
+cd pdg2pdf-android/pdg2pdf-android
 ./gradlew assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-构建时 `syncPdg2pdfEngine` 任务会把 `../pdg2pdf/pdg2pdf/*.py` 同步进 `app/src/main/python/pdg2pdf/`，再打进 APK——这么做是为了避免「改了引擎却没进包」这类事故。
-
-自行编译 C 解码器（arm64）：
-
-```bash
-$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang \
-  -O2 -shared -fPIC -o pdg2pdf-android/app/src/main/jniLibs/arm64-v8a/libpdg57f10.so \
-  native/pdg57f10/pdg57f10.c native/pdg57f10/aes_ctr.c -lm
-```
+需要 JDK 25、Android SDK 36、NDK 28.2。完整依赖、签名配置、C 库交叉编译命令、以及三个"会让人卡半天"的坑（Chaquopy 许可、`JAVA_TOOL_OPTIONS` 信任库、引擎同步任务），写在 [docs/BUILD.md](docs/BUILD.md)。
 
 ## 测试
 
-```bash
-# Python 引擎（需要 djvulibre：apt install djvulibre-bin）
-cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests
-# 当前 48 passed
+| 层 | 命令 | 现状 |
+|---|---|---|
+| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 48 passed |
+| Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / ScanGuardTest / DocumentIdsTest` | 8/8 · 13/13 · 5/5 |
 
-# Java 侧纯逻辑（host JVM，无需安卓）
-javac -d /tmp/t pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/{NameRules,ScanGuard,DocumentIds}.java \
-      pdg2pdf-android/tools/*.java
-java -cp /tmp/t NameRulesTest && java -cp /tmp/t ScanGuardTest && java -cp /tmp/t DocumentIdsTest
-```
+`DocumentIdsTest` 里有一条专门复现"`DocumentsContract.isTreeUri()` 对四段 URI 误判导致递归失效"的 bug —— 这类问题只在真机 SAF 上出现，所以留在回归里。细节见 [docs/TESTING.md](docs/TESTING.md)。
 
-## 已知边界
+## 系统要求
 
-- 只做 arm64-v8a（现代手机够用；模拟器与旧 32 位设备不支持）
-- 加密包密码只能从密码表或用户自选表里找，不联网、不爆破
-- 整包都是空白数据（每页 0xFF）的「壳包」会直接报错：那是包的问题，不是解码器的问题
-- 页面顺序按超星命名族固定（cov001 封面、!0000x、bok/leg/fow/dir、bac 封底）
+- Android 7.0（API 24）以上
+- **arm64-v8a**（近几年的手机都是；x86 模拟器与老 32 位设备不支持）
+- 存储权限（读取你选的目录、写入输出目录）
+
+## 常见问题
+
+<details>
+<summary><b>为什么提示「包内 N 页全部是纯空白数据」？</b></summary>
+
+这个包里的每一页解出来都是 `0xFF`（全白），说明包本身是空壳/占位，不是解码失败。整包通常只有几百 KB、每页约 500 字节，可以作为旁证。换一个包试试。
+</details>
+
+<details>
+<summary><b>密码表里 6 万条都试过了还是不对？</b></summary>
+
+三种可能：一，这个包用的是私有密码，不在公开集合里；二，密码含非 GBK 字符（读秀早期实现按 GBK 编码传密码，我们沿用同一约定）；三，包本身损坏。可以在设置里挂自己的密码表再试。
+</details>
+
+<details>
+<summary><b>转出来的 PDF 比原包大很多，正常吗？</b></summary>
+
+正常。单色页在 PDG 里是高度压缩的位平面数据，转成 PDF 的 CCITT G4 后体积会变，但**画质没有任何损失**——两者都是 1-bit，重编码只是换容器。真要压体积，只能上 JPEG 有损压缩，我们没有默认这么做。
+</details>
+
+<details>
+<summary><b>会不会偷偷上传我的书？</b></summary>
+
+不会。代码里没有任何网络请求，`INTERNET` 权限都没申请（只有存储与前台服务）。你可以断网跑一遍验证。
+</details>
+
+<details>
+<summary><b>为什么不做 x86 / 32 位 / iOS？</summary>
+
+解码器是 arm64 汇编级优化的 C 代码，多架构意味着多份 `.so` + 多套测试。目前优先级是「把 arm64 做扎实」。需要别的架构可以提 issue。
+</details>
+
+<details>
+<summary><b>能转 DJVU / PDF / EPUB 吗？</summary>
+
+不能，本项目只做 PDG 入口。手上是 DJVU 的话，桌面端 `ddjvu` 更合适。
+</details>
+
+## 已知限制
+
+- 页面顺序按超星命名族固定（`cov001` 封面 → `!0000x` → `bok/leg/fow/dir` → `bac` 封底），命名不规范的自制包可能乱序
+- 密码只在本地表里找，不联网、不爆破
+- 批量是串行设计（一本一本），没有并发——为了内存与稳定性
+- 只发 debug 签名包；正式签名需要你自己的 keystore
+
+## 路线图
+
+- [ ] 真机截图与动图（欢迎 PR 贡献）
+- [ ] 转换队列的暂停/继续
+- [ ] 输出目录自定义 + SAF 持久授权
+- [ ] 更完整的 PDG 页类型覆盖（10H 彩色页的边界样本）
+- [ ] x86_64 / armeabi-v7a 的支持评估
+- [ ] 英文界面
+
+有想做的，去 [Issues](https://github.com/52nfw/pdg2pdf-android/issues) 提，别憋着。
+
+## 参与贡献
+
+欢迎 issue、PR、样本包（脱敏后的失败样本最有价值）。请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交代码请附带能复现问题的测试——这个项目的规矩是"没测试的修复不算修复"。
 
 ## 许可与致谢
 
-自研部分以 MIT 许可发布，版权归 **小小随风**。
+自研部分以 **MIT** 许可发布，版权归 **小小随风**。改编来源、第三方组件与密码表出处见 [NOTICE](NOTICE)。
 
-上游与第三方：
+特别感谢：[pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux)（dandelions）、[pdg_decoder](https://github.com/100apps/pdg_decoder)（100apps）、Chaquopy、pypdf、Pillow、CPython。
 
-- [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux)（dandelions，MIT）：桌面端转换骨架与 PDF 组装思路，本项目在其基础上改写；
-- [pdg_decoder](https://github.com/100apps/pdg_decoder)（100apps，MIT）：PDG 解密算法的参考实现；
-- Chaquopy（MIT，开源版）：在 Android 里跑 CPython 3.12；
-- pypdf（BSD-3-Clause）、Pillow（HPND）、zlib（zlib License）、Python 3.12（PSF）；
-- 内置密码表参考 ShadowLibrary（SophIA）公开整理的读秀密码表与「按 GBK 编码试密码」的做法，仅使用公开密码数据，未引入其代码，也未使用其依赖的 Windows 闭源 `PdgView.dll`。
+## 免责声明
 
-完整清单见 `NOTICE` 与 `pdg2pdf-android/app/src/main/assets/licenses/`。
-
-## 免责
-
-本项目仅做格式转换，不提供、不分发任何书籍内容。请只转换你有权使用的文件，遵守当地法律与平台条款。
+本项目只提供格式转换能力，**不提供、不分发任何书籍内容**，也不提供任何绕过付费阅读的手段。请只转换你有权使用的文件，遵守当地法律与平台条款。因使用本工具产生的任何版权纠纷，由使用者自行承担。

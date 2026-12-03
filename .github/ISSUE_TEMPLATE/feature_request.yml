@@ -1,0 +1,38 @@
+name: 💡 功能建议
+description: 想要新能力，或者觉得哪里不好用
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你遇到的场景
+      description: 先说场景，再说方案。不要一上来就指定实现方式
+      placeholder: 我有 200 多个包，想晚上插着电批量跑，中间要能暂停
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望它怎么表现
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 转换核心（解码 / 密码 / PDF 输出）
+        - 界面与交互
+        - 批量与后台
+        - 构建与发布
+        - 文档
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已在 Issues 里搜过，没有重复
+          required: true
