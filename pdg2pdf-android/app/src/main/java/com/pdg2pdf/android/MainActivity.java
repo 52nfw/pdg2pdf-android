@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
 
     /** 开源仓库地址，抽屉菜单与关于页共用同一处定义。 */
     static final String REPO_URL = "https://github.com/52nfw/pdg2pdf-android";
+    static final String RELEASES_URL = "https://github.com/52nfw/pdg2pdf-android/releases/latest";
 
     /** 用系统浏览器打开链接；没有浏览器时给出提示而不是崩溃。 */
     static void openUrl(Activity activity, String url) {
@@ -179,6 +180,59 @@ public class MainActivity extends Activity {
         findViewById(R.id.btn_menu).setOnClickListener(v -> showDrawer());
         requestNotificationPermission();
         updateStartButton();
+        silentCheckUpdate();
+    }
+
+    // ===== 更新检测（只在启动与手动点击时联网，其余功能全离线） =====
+
+    private UpdateChecker.Info pendingUpdate;
+
+    private String currentVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+            return "0";
+        }
+    }
+
+    /** 启动时静默问一次 GitHub；失败就算了，不打扰，也不弹任何东西。 */
+    private void silentCheckUpdate() {
+        if (!prefs.getBoolean(SettingsActivity.KEY_CHECK_UPDATE, true)) {
+            return;
+        }
+        UpdateChecker.check(currentVersionName(), info -> {
+            if (info.error == null && info.newer) {
+                pendingUpdate = info;
+            }
+        });
+    }
+
+    private void manualCheckUpdate() {
+        android.widget.Toast.makeText(this, "正在检查…", android.widget.Toast.LENGTH_SHORT).show();
+        UpdateChecker.check(currentVersionName(), info -> {
+            if (info.error != null) {
+                showSheet("检查更新失败", "没能连上 GitHub：" + info.error
+                                + "\n\n不影响使用，转换功能完全离线。",
+                        "知道了", null, null, null, false, null, null);
+                return;
+            }
+            if (info.newer) {
+                pendingUpdate = info;
+                showUpdateSheet(info);
+            } else {
+                showSheet("已是最新版本", "当前 v" + currentVersionName() + "，GitHub 上没有更新的版本。",
+                        "知道了", null, null, null, false, null, null);
+            }
+        });
+    }
+
+    private void showUpdateSheet(UpdateChecker.Info info) {
+        showSheet("发现新版本 " + info.latest,
+                "当前 v" + currentVersionName() + "，最新 " + info.latest + "。\n\n"
+                        + "不强制更新：现在不装也照常使用，侧边栏那条红点会留着提醒你。\n"
+                        + "更新会覆盖安装，设置和已转好的 PDF 都不受影响。",
+                "去下载", () -> openUrl(this, info.url.isEmpty() ? RELEASES_URL : info.url),
+                "以后再说", null, false, null, null);
     }
 
     /** targetSdk 35+ 会强制 edge-to-edge，内容会画到状态栏下面；这里按系统栏高度补 padding。 */
@@ -1084,11 +1138,21 @@ public class MainActivity extends Activity {
 
         TextView version = dialog.findViewById(R.id.drawer_version);
         if (version != null) {
-            try {
-                String name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-                version.setText("v" + name + " · 作者 小小随风");
-            } catch (Exception ignored) {
+            String hint = pendingUpdate == null
+                    ? "v" + currentVersionName() + " · 作者 小小随风"
+                    : "v" + currentVersionName() + " · 有新版本 " + pendingUpdate.latest + "，点这里";
+            version.setText(hint);
+            if (pendingUpdate != null) {
+                version.setTextColor(0xFF2E63DC);
+                version.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    showUpdateSheet(pendingUpdate);
+                });
             }
+        }
+        View badge = dialog.findViewById(R.id.badge_update);
+        if (badge != null) {
+            badge.setVisibility(pendingUpdate == null ? View.GONE : View.VISIBLE);
         }
         dialog.findViewById(R.id.menu_settings).setOnClickListener(v -> {
             dialog.dismiss();
@@ -1097,6 +1161,19 @@ public class MainActivity extends Activity {
         dialog.findViewById(R.id.menu_guide).setOnClickListener(v -> {
             dialog.dismiss();
             startActivity(new Intent(this, GuideActivity.class));
+        });
+        dialog.findViewById(R.id.menu_faq).setOnClickListener(v -> {
+            dialog.dismiss();
+            startActivity(new Intent(this, GuideActivity.class)
+                    .putExtra(GuideActivity.EXTRA_SECTION, "faq"));
+        });
+        dialog.findViewById(R.id.menu_update).setOnClickListener(v -> {
+            dialog.dismiss();
+            if (pendingUpdate != null) {
+                showUpdateSheet(pendingUpdate);
+            } else {
+                manualCheckUpdate();
+            }
         });
         dialog.findViewById(R.id.menu_about).setOnClickListener(v -> {
             dialog.dismiss();
@@ -1191,17 +1268,21 @@ public class MainActivity extends Activity {
 
     private String outputBaseName(String json, String fallback) {
         String mode = prefs.getString(SettingsActivity.KEY_NAME_MODE, "zip");
+        if (!"zip".equals(mode) && !"custom".equals(mode)) {
+            // 1.21.3 起「智能取名」已下线：没进过设置页的老用户这里也兜一次，避免落到模板分支
+            mode = "zip";
+            prefs.edit().putString(SettingsActivity.KEY_NAME_MODE, mode).apply();
+        }
         Map<String, String> meta = new HashMap<>();
         int pages = 0;
+        String innerTitle = "";
         String bookTitle = "";
         try {
             JSONObject root = new JSONObject(json);
             pages = root.optInt("page_count", 0);
-            // 优先用包内顶层目录名（用户要的「解压后的文件名」），没有就退回书名
-            bookTitle = root.optString("inner_title", "");
-            if (bookTitle.isEmpty()) {
-                bookTitle = root.optString("book_title", "");
-            }
+            // 包内唯一顶层目录名（用户视角的「解压后的文件夹名」）优先当书名
+            innerTitle = root.optString("inner_title", "");
+            bookTitle = root.optString("book_title", "");
             JSONObject obj = root.optJSONObject("meta");
             if (obj != null) {
                 for (java.util.Iterator<String> it = obj.keys(); it.hasNext(); ) {
@@ -1211,12 +1292,22 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {
         }
+        if (bookTitle.isEmpty()) {
+            bookTitle = meta.containsKey("书名") ? meta.get("书名") : "";
+        }
+        if (innerTitle.isEmpty() && meta.containsKey("book_title")) {
+            innerTitle = meta.get("book_title");
+        }
+        // 包名 / 包内目录名 / bookinfo 书名，三选一，全都不可信时退回包名（见 NameRules.pickName）
+        String best = NameRules.pickName(fallback, innerTitle, bookTitle);
         if ("zip".equals(mode)) {
-            // 沿用压缩包名；纯数字包名（SS 号）时改用包内目录名/书名
-            return NameRules.sanitize(NameRules.preferBookName(fallback, bookTitle));
+            return best;
+        }
+        if (meta.containsKey("title") && !meta.get("title").isEmpty()) {
+            meta.put("title", NameRules.sanitize(meta.get("title")));
         }
         return NameRules.render(mode, prefs.getString(SettingsActivity.KEY_NAME_TEMPLATE, NameRules.KEY_TEMPLATE),
-                meta, pages, fallback);
+                meta, pages, best);
     }
 
     // ===== 转换日志 =====

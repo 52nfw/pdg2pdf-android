@@ -28,12 +28,30 @@ public class NameRulesTest {
         check("非数字包名不被覆盖", "黎族文化适应的心理学研究_15385371",
                 NameRules.preferBookName("黎族文化适应的心理学研究_15385371", "别的书名"));
 
-        // 智能模式
-        check("smart 模式", "最后一个舅舅_15213071", NameRules.render("smart", null, meta, 198, "15213071"));
-        // 智能模式但无 SS 号
-        Map<String, String> noSsid = new HashMap<>(meta);
-        noSsid.remove("ssid");
-        check("smart 无 SS 号", "最后一个舅舅", NameRules.render("smart", null, noSsid, 198, "x"));
+        // ===== v1.23.0：包名没信息量时改用包内书名，全都没有才退回包名 =====
+        check("input + 书名", "百苗图抄本汇编", NameRules.pickName("input", "", "百苗图抄本汇编"));
+        check("input-3 + 内层名", "百苗图抄本汇编", NameRules.pickName("input-3", "百苗图抄本汇编", ""));
+        check("input (2) + 书名", "百苗图抄本汇编", NameRules.pickName("input (2)", "", "百苗图抄本汇编"));
+        check("input.zip 带扩展名", "百苗图抄本汇编", NameRules.pickName("input.zip", "", "百苗图抄本汇编"));
+        check("新建文件夹 + 内层名", "大迷宫 奇境历险系列 神奇幻境_13580000",
+                NameRules.pickName("新建文件夹", "大迷宫 奇境历险系列 神奇幻境_13580000", ""));
+        check("download + 书名", "黎族文化适应的心理学研究", NameRules.pickName("download", "", "黎族文化适应的心理学研究"));
+        check("纯数字包名 + 书名", "最后一个舅舅", NameRules.pickName("12048959", "", "最后一个舅舅"));
+        check("内层名是纯数字→跳过", "书名甲", NameRules.pickName("input", "12048959", "书名甲"));
+        check("全无信息量→退回包名", "input", NameRules.pickName("input", "input", ""));
+        check("全空→退回包名", "input", NameRules.pickName("input", "", ""));
+        check("好包名不被覆盖", "黎族文化适应的心理学研究_15385371",
+                NameRules.pickName("黎族文化适应的心理学研究_15385371", "别的书名", "又一个"));
+        check("带书名号原样保留", "《百苗图汇考》_12426696",
+                NameRules.pickName("《百苗图汇考》_12426696", "", "百苗图汇考"));
+        check("meaningful(input)=false", "false", String.valueOf(NameRules.meaningful("input")));
+        check("meaningful(15385371)=false", "false", String.valueOf(NameRules.meaningful("15385371")));
+        check("meaningful(书名)=true", "true", String.valueOf(NameRules.meaningful("百苗图抄本汇编")));
+        check("dropCopyIndex(input-3)", "input", NameRules.dropCopyIndex("input-3"));
+        check("dropCopyIndex(书名_2)", "书名", NameRules.dropCopyIndex("书名_2"));
+        check("dropCopyIndex(不误伤 ISBN)", "9787020002207", NameRules.dropCopyIndex("9787020002207"));
+
+        // 「智能取名」已下线（1.21.3），render 不再有 smart 分支
         // 自定义模板，isbn 为空要塌陷掉多余分隔符
         check("模板 isbn 空", "最后一个舅舅_李某某_198",
                 NameRules.render("custom", "{title}_{author}{isbn}_{pages}", meta, 198, "x"));

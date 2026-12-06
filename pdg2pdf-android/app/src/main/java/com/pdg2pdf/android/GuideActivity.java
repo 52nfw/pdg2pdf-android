@@ -19,6 +19,9 @@ import android.webkit.WebViewClient;
  */
 public class GuideActivity extends Activity {
 
+    /** 打开时跳到哪一节（见 tools/build_guide.py 里的 SLUGS），为空则从头看。 */
+    public static final String EXTRA_SECTION = "section";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -67,7 +70,14 @@ public class GuideActivity extends Activity {
                 return false;
             }
         });
-        web.loadUrl("file:///android_asset/guide.html");
+        // 侧边栏拆成「使用教程」「常见问题」两个入口，落在同一份文档的不同锚点：
+        // 内容同源，不用维护两套；链接里的 #faq 由 WebView 自己滚动定位
+        String section = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_SECTION);
+        String url = "file:///android_asset/guide.html";
+        if (section != null && !section.trim().isEmpty()) {
+            url = url + "#" + section.trim();
+        }
+        web.loadUrl(url);
     }
 
     @Override

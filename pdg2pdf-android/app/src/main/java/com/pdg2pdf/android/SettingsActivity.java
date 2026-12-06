@@ -26,6 +26,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_RECURSIVE = "folder_recursive";
     static final String KEY_DELETE_SOURCE = "delete_source_after";
     static final String KEY_AUTO_BOOKMARKS = "auto_bookmarks"; // true=每页一个书签（兜底），false=不打
+    static final String KEY_CHECK_UPDATE = "check_update";     // true=启动时问一次 GitHub
 
     private static final int REQ_EXPORT_LOG = 41;
 
@@ -55,10 +56,15 @@ public class SettingsActivity extends Activity {
         Switch failureList = findViewById(R.id.sw_failure_list);
         Switch writeLog = findViewById(R.id.sw_write_log);
 
+        Switch checkUpdate = findViewById(R.id.sw_check_update);
         Switch autoBookmarks = findViewById(R.id.sw_auto_bookmarks);
         autoBookmarks.setChecked(prefs.getBoolean(KEY_AUTO_BOOKMARKS, true));
         autoBookmarks.setOnCheckedChangeListener((b, checked) ->
                 prefs.edit().putBoolean(KEY_AUTO_BOOKMARKS, checked).apply());
+
+        checkUpdate.setChecked(prefs.getBoolean(KEY_CHECK_UPDATE, true));
+        checkUpdate.setOnCheckedChangeListener((b, checked) ->
+                prefs.edit().putBoolean(KEY_CHECK_UPDATE, checked).apply());
 
         String mode = prefs.getString(KEY_NAME_MODE, "zip");
         if ("smart".equals(mode)) {

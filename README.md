@@ -4,7 +4,7 @@
 
 **把超星「读秀」的 PDG 扫描页，在手机上直接变成 PDF。**
 
-不联网、不交服务器、不做有损重编码 —— 单色页按 CCITT G4 原样嵌入，彩色页保留 JPEG 原样。
+转换全程本地离线；唯一会联网的是「检查更新」，可在设置里关掉 —— 单色页按 CCITT G4 原样嵌入，彩色页保留 JPEG 原样。
 
 [![License](docs/badges/license.svg)](LICENSE)
 [![Platform](docs/badges/platform.svg)](#系统要求)
@@ -37,7 +37,7 @@
 
 - **无损优先**。单色扫描页本来就是 1-bit 位图，直接按 CCITT G4 / Flate 塞进 PDF；彩色页把原 JPEG 流原样搬进去。不二次编码 = 字不糊、体积不膨胀。
 - **密码不是玄学**。内置 61,366 条读秀密码，按实际命中频率排序；ZipCrypto 与 WinZip AES-128/192/256 都支持，AES 走 PBKDF2-SHA1 校验，密码对不对一试便知。
-- **不联网**。没有账号、没有上传、没有统计。断网、飞行模式一样用。
+- **转换不联网**。没有账号、没有上传、没有统计，断网、飞行模式一样转。1.23.0 起多了一个「检查更新」，只在启动时问一次 GitHub 版本号，设置里可关；关掉后 App 一个请求都不发。
 - **说人话的错误**。整包都是 0xFF 的「壳包」会直接告诉你"这个包没有正文"，而不是刷 383 行 `Skipped unrecognized file`。
 
 > 和桌面版 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 的关系：本项目起源于它，Python 引擎在它的骨架上改写，Android 端是全新的（Chaquopy 桥 + 原生解码器 + Java UI）。两者不是替代关系，是"同一套思路的两个壳"。
@@ -55,7 +55,8 @@
 | 批量 | 多包串行；失败清单（书名 + 原因）；转换日志（最近 30 条，可导出 jsonl） |
 | 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`（6 小时）+ 转换线程提到前台优先级；可选忽略电池优化，息屏不降速 |
 | 命名 | 沿用压缩包名（包名是纯数字 SS 号时改用包内顶层目录名）/ 自定义模板（见下表） |
-| 界面 | 左边缘滑入侧边栏；设置项即时保存（手势返回也不丢） |
+| 界面 | 左边缘滑入侧边栏（设置 / 使用教程 / 常见问题 / 检查更新 / 导出日志 / 开源地址 / 关于）；设置项即时保存（手势返回也不丢） |
+| 更新 | 启动时静默问一次 GitHub Releases，有新版本在侧边栏亮红点，**不强制更新** |
 
 命名模板可用字段：`{title}` `{author}` `{publisher}` `{pubdate}` `{isbn}` `{ssid}` `{pages}` `{clc}`（默认模板 `{title}_{author}`，不带页数尾巴）
 
@@ -93,7 +94,7 @@ native/pdg57f10/         C 解码器，arm64 预编译，构建时打进 jniLibs
 
 App 侧边栏有一项 **使用教程 · 常见问题**，点进去是同内容的离线页面；仓库里这份 [docs/GUIDE.md](docs/GUIDE.md) 与它是**同一个源文件**渲染出来的（`pdg2pdf-android/tools/build_guide.py` 同时生成 `assets/guide.html` 与 `docs/GUIDE.md`），所以不会出现"App 里说一套、GitHub 上写另一套"。
 
-手册一共 13 节，重点在你自己会踩的地方：
+手册一共 14 节，重点在你自己会踩的地方：
 
 | 节 | 你会在这里找到 |
 |---|---|
@@ -107,7 +108,7 @@ App 侧边栏有一项 **使用教程 · 常见问题**，点进去是同内容�
 | 避坑清单 | **19 条**，从"别在网盘里直接转"到"包名是纯数字会被改名" |
 | 错误信息对照表 | **16 行**，左边是弹窗原文，右边是真因与处置（文案逐字从源码抄出） |
 | 速度与体积 | 实测数字，以及"PDF 比包大是正常的"为什么 |
-| 隐私 | 到底有没有联网 |
+| 更新与版本 | 检查更新怎么工作、怎么彻底关掉联网 |`n| 隐私 | 到底有没有联网（转换链路 100% 离线） |
 | 常见问题 | 5 条高频问答 |
 | 出问题怎么反馈 | 需要带什么信息才能定位 |
 ## 快速开始
@@ -167,7 +168,7 @@ cd pdg2pdf-android/pdg2pdf-android
 <details>
 <summary><b>会不会偷偷上传我的书？</b></summary>
 
-不会。代码里没有任何网络请求，`INTERNET` 权限都没申请（只有存储与前台服务）。你可以断网跑一遍验证。
+不会。转换链路里没有任何网络请求：1.22.0 及更早版本连 `INTERNET` 权限都没有申请。1.23.0 起为了「检查更新」才加了这条权限，而它只访问 `api.github.com` 取版本号，不带任何本机信息；在设置 → 更新里关掉后，App 不会再发任何请求。断网跑一遍转换就能验证主流程与网络无关。
 </details>
 
 <details>
@@ -225,7 +226,7 @@ Chaoxing / Duxiu ("读秀") exports scanned books as `PDG` page files, readable 
 
 - Input: `.zip` / `.uvz` / `.cbz` (encrypted or not), a folder of `.pdg` files (recursive up to 25 levels), or a single page
 - Lossless by default: 1-bit scans are embedded as CCITT G4 / Flate, color pages keep their original JPEG stream — no re-encoding, no blurred text
-- Ships with a 61,366-entry password list (ZipCrypto + WinZip AES-128/192/256), tried locally; no network access at all (the app does not even request `INTERNET`)
+- Ships with a 61,366-entry password list (ZipCrypto + WinZip AES-128/192/256), tried locally; the conversion pipeline makes no network calls at all. Since 1.23.0 the app requests `INTERNET` for one thing only — an optional update check against `api.github.com` (off switch in Settings → 更新)
 - Batch queue, foreground service so it keeps converting in the background, bookmarks from `bookcontents.dat`, metadata, filename templates
 - Architecture: Java UI → Chaquopy (CPython 3.12) → Python engine → native C decoder (`libpdg57f10.so`, arm64)
 
