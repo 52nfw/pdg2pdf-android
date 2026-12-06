@@ -9,10 +9,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import zipfile
 import zlib
+from functools import lru_cache
 
 from . import tiff_fallback, winzip_aes
 from dataclasses import dataclass, field
@@ -25,7 +27,13 @@ from pypdf.generic import RectangleObject
 from PIL import Image, UnidentifiedImageError
 
 from . import decoder
-from .pdfwrite import bitonal_bmp_to_pdf, ccitt_g4_strips_to_pdf, ccitt_g4_to_pdf, image_to_pdf
+from .pdfwrite import (
+    bitonal_bmp_to_pdf,
+    ccitt_g4_strips_to_pdf,
+    ccitt_g4_to_pdf,
+    image_to_pdf,
+    jpeg_frame_info,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -45,12 +53,16 @@ class ConversionOptions:
     grayscale: bool = False
     include_bookmarks: bool = True
     bookmarks_file: Path | None = None
+    # 包里没有 BookContents.dat 时的兜底书签密度：0=不生成，1=每页，10=每 10 页
+    bookmark_fallback: int = 1
 
     def __post_init__(self) -> None:
         if self.dpi is not None and self.dpi <= 0:
             raise ValueError("DPI must be greater than zero")
         if self.fixed_width is not None and self.fixed_width <= 0:
             raise ValueError("fixed width must be greater than zero")
+        if self.bookmark_fallback not in (0, 1, 10):
+            raise ValueError("bookmark_fallback must be 0, 1 or 10")
         if self.image_format not in IMAGE_FORMATS:
             raise ValueError(f"image format must be one of: {', '.join(sorted(IMAGE_FORMATS))}")
         if not 1 <= self.jpeg_quality <= 100:
@@ -70,6 +82,7 @@ class ConversionResult:
     page_count: int
     warnings: tuple[str, ...]
     meta: dict = field(default_factory=dict)
+    timings: dict = field(default_factory=dict)
 
 
 def _natural_key(path: Path):
@@ -284,12 +297,23 @@ class _ZipSource:
             return self._aes.read(info)
         return self._archive.read(info)
 
+    def read_head(self, info, length: int) -> bytes:
+        """只解开头 length 字节（探针量尺寸用），不整条解压。"""
+        if self._aes is not None and info.compress_type == winzip_aes.AES_METHOD:
+            try:
+                return self._aes.read_head(info, length)
+            except Exception:
+                return self._aes.read(info)[:length]
+        with self._archive.open(info) as handle:
+            return handle.read(length)
+
     def close(self) -> None:
         if self._aes is not None:
             self._aes.close()
         self._archive.close()
 
 
+@lru_cache(maxsize=1)
 def builtin_passwords() -> list[str]:
     """内置密码表（按命中频率降序：超频 55 条 → 常用 1230 条 → 全表 6 万余条）。"""
     path = Path(__file__).with_name("builtin_passwords.txt")
@@ -459,6 +483,15 @@ def _open_zip_archive(
     raise RuntimeError("压缩包已加密，密码表里没有可用密码")
 
 
+def _read_head_of(source, item, length: int) -> bytes:
+    """统一「只读压缩包成员开头 length 字节」的入口（ZipFile 与 _ZipSource 都适用）。"""
+    read_head = getattr(source, "read_head", None)
+    if read_head is not None:
+        return read_head(item, length)
+    with source.open(item) as handle:
+        return handle.read(length)
+
+
 def _collect_zip_pages(
     archive: zipfile.ZipFile,
     progress: Callable[[int, int, str], None] | None,
@@ -534,12 +567,24 @@ def open_book(
     if source.is_file() and (zipfile.is_zipfile(source) or source.suffix.lower() in ARCHIVE_SUFFIXES):
         archive = _open_zip_archive(source, passwords, progress=progress)
         members = []
+        # 共用句柄 + 锁：实测「每线程重开一个句柄」并行解压反而更慢（36 MB 的包整包 inflate
+        # 只要 0.3 s，多句柄让读偏移来回跳，总耗时上升），所以保持单句柄串行解压。
+        read_lock = threading.Lock()
+
+        def _make_loaders(item):
+            def load() -> bytes:
+                with read_lock:
+                    return archive.read(item)
+
+            def load_head(length: int) -> bytes:
+                with read_lock:
+                    return _read_head_of(archive, item, length)
+
+            return load, load_head
+
         for name, item in _collect_zip_pages(archive, progress):
-            members.append((
-                name,
-                (lambda info=item, arc=archive: arc.read(info)),
-                (lambda n, info=item, arc=archive: arc.open(info).read(n)),
-            ))
+            load, load_head = _make_loaders(item)
+            members.append((name, load, load_head))
         if not members:
             archive.close()
             raise ValueError("No supported image or PDG pages were found")
@@ -608,11 +653,19 @@ def _ddjvu_executable() -> str | None:
     return shutil.which("ddjvu")
 
 
+# 先按 2 KB 探；JPEG 的 SOF 可能排在 APP/DQT 之后扫不到，再退一档 64 KB，
+# 最后才整页解压（整页解压是探针阶段最贵的回退，尽量别走到）
 _PROBE_HEAD_BYTES = 2048
+_PROBE_HEAD_RETRY = 65536
 
 
 def _probe_image_width(raw: bytes) -> int:
     """只读图片头部拿宽度，避免为了量尺寸把整页解码一遍。"""
+    if raw.startswith(b"\xff\xd8"):
+        # 探针只给了前 2 KB，不可能有 EOI，这里不能用完整性校验
+        info = jpeg_frame_info(raw, require_eoi=False)
+        if info is not None:
+            return info[0]
     if raw.startswith((b"II*\x00", b"MM\x00*")):
         try:
             return tiff_fallback.probe_width(raw)
@@ -643,15 +696,26 @@ def _worker_count(page_count: int) -> int:
 
 
 def _page_parts(page: _PageRef, options: "ConversionOptions", dpi: float, read_lock, warnings,
-                raw: bytes | None = None) -> tuple[list[bytes], str | None]:
+                raw: bytes | None = None, stats: Callable[[str, float], None] | None = None
+                ) -> tuple[list[bytes], str | None]:
     """渲染并封装单页（在线程池里跑，FFI 与 zlib 会释放 GIL）。
 
     raw 为预读缓存：预检阶段已经解压过一次的页直接复用，省掉第二次 inflate。
     """
+    def mark(key: str, since: float) -> None:
+        if stats is not None:
+            stats(key, time.perf_counter() - since)
+
     try:
+        started = time.perf_counter()
         if raw is None:
-            with read_lock:
+            if read_lock is None:
                 raw = page.read()
+            else:
+                with read_lock:
+                    raw = page.read()
+        mark("read", started)
+        started = time.perf_counter()
         kind = _magic(raw)
         if kind == "pdf":
             parts: list[bytes] = []
@@ -673,6 +737,8 @@ def _page_parts(page: _PageRef, options: "ConversionOptions", dpi: float, read_l
             fallback = _tiff_fallback_bytes(image_data)
             if fallback is not None:
                 image_data, image_kind, image_hint = fallback
+        mark("decode", started)
+        started = time.perf_counter()
         if (
             image_kind == "bmp"
             and image_data[:2] == b"BM"
@@ -707,6 +773,7 @@ def _page_parts(page: _PageRef, options: "ConversionOptions", dpi: float, read_l
         else:
             image_data = _image_bytes(image_data, image_kind, options)
             part_bytes = image_to_pdf(image_data, dpi)
+        mark("part", started)
         return [part_bytes], None
     except Exception as exc:  # noqa: BLE001 - 单页失败不影响整本
         return [], str(exc)
@@ -770,19 +837,132 @@ def _decode_bookcontents(raw: bytes) -> str:
 
 
 def _parse_bookmark_lines(lines: Iterable[str], page_count: int) -> list[Bookmark]:
+    """解析超星 BookContents.dat。
+
+    真实格式（用 15213071 的目录逐行核对过）：
+        书名|层级码|起始页码|?|?|
+        第一辑  家里人|00|3|0|6|
+        生命·布·奶奶|0000|3|0|6|
+        煮肉|0001|14|0|6|
+    第二个字段是层级码：2 个字符是第 0 层，4 个字符是第 1 层，以此类推；
+    第三个字段是十进制页码（0 基）。旧实现把页码按十六进制读、把第 5 列当层级，
+    结果页码全错、层级全平，等于没解析。
+    """
     result: list[Bookmark] = []
     for line in lines:
         cols = line.rstrip("\r\n").split("|")
         if len(cols) < 3 or not cols[0].strip():
             continue
+        code = cols[1].strip()
+        level = max(0, len(code) // 2 - 1) if code.isdigit() else 0
+        page_text = cols[2].strip()
         try:
-            page = int(cols[2], 16)
-            level = max(0, int(cols[4])) if len(cols) > 4 and cols[4].isdigit() else 0
+            page = int(page_text, 10)
         except ValueError:
-            continue
+            # 兼容旧式十六进制目录（个别导出工具会这么写）
+            try:
+                page = int(page_text, 16)
+            except ValueError:
+                continue
         if 0 <= page < page_count:
             result.append(Bookmark(cols[0].strip(), page, level))
     return result
+
+
+def _fallback_bookmarks(pages: Iterable[_PageRef], step: int) -> list[Bookmark]:
+    """包里没有目录时，按页兜底生成书签（step=1 每页，step=10 每 10 页）。
+
+    序号用真实阅读顺序（_PageRef.order），标题用「第 N 页」，封面/封底单独点名。
+    """
+    result: list[Bookmark] = []
+    items = list(pages)
+    last = len(items) - 1
+    for index, page in enumerate(items):
+        stem = Path(page.name).stem.lower().strip()
+        is_cover = bool(_COV_COVER.match(stem))
+        is_back = bool(_BAC_COVER.match(stem))
+        # 超星常把封底也命名成 cov002，所以按位置判定：首张=封面、末张=封底
+        if index == 0 and is_cover:
+            title = "封面"
+        elif index == last and (is_back or is_cover):
+            title = "封底"
+        elif (is_cover or is_back) or index % step != 0:
+            continue
+        else:
+            title = f"第 {index + 1} 页"
+        result.append(Bookmark(title, page.order, 0))
+    return result
+
+
+def _inner_folder_title(pages: Iterable[_PageRef]) -> str:
+    """压缩包内只有一个顶层目录时，用这个目录名当书名。
+
+    不少书源把书名藏在这一层（`大迷宫 奇境历险系列 神奇幻境_13580000/`），而
+    压缩包本身是纯数字 SS 号（`13580000.zip`），直接拿包名当 PDF 名等于没名字。
+    纯数字目录名不采信，避免把 `13580000/` 这类壳目录当书名。
+    """
+    tops: set[str] = set()
+    for page in pages:
+        parts = page.name.replace("\\", "/").split("/")
+        if len(parts) < 2:
+            return ""
+        tops.add(parts[0].strip())
+    if len(tops) != 1:
+        return ""
+    top = tops.pop()
+    if not top or top.isdigit():
+        return ""
+    return _repair_legacy_path_text(unicodedata.normalize("NFC", top))
+
+
+def _resolve_bookmarks(
+    bookmarks: Iterable[Bookmark],
+    pages: Iterable[_PageRef],
+    source_page_map: dict[int, int],
+    *,
+    by_number: bool = True,
+) -> list[tuple[str, int, int]]:
+    """把目录里的页码折算成 PDF 页序号（(标题, 层级, PDF 页序号)）。
+
+    BookContents.dat 里的页码是超星自己的页码，等于页面文件名的数字部分
+    （000003.pdg ↔ 第 3 页），而 `_PageRef.order` 是按文件名自然排序得到的序号，
+    封面/扉页(`cov001`/`fow001`/`!00001`) 的序号与阅读位置相差可达几十页，
+    直接用 page 查 `source_page_map` 会把书签整体错位。这里先按文件名数字匹配，
+    匹配不到再退回阅读顺序下标（1-based），最后才当 0-based 兜底。
+    """
+    items = list(pages)
+    if not by_number:
+        # 兜底书签的 page 已经是 _PageRef.order，不能再按文件名数字折算一次
+        return [
+            (bm.title, bm.level, source_page_map[bm.page])
+            for bm in bookmarks
+            if bm.page in source_page_map
+        ]
+    numeric: dict[int, int] = {}
+    reading_index: dict[int, int] = {}
+    for index, page in enumerate(items):
+        reading_index[page.order] = index
+        stem = Path(page.name).stem.strip()
+        if stem.isdigit():
+            numeric.setdefault(int(stem), page.order)
+    resolved: list[tuple[str, int, int]] = []
+    for bookmark in bookmarks:
+        order = numeric.get(bookmark.page)
+        if order is None and 1 <= bookmark.page <= len(items):
+            order = items[bookmark.page - 1].order
+        if order is None:
+            order = bookmark.page
+        target = source_page_map.get(order)
+        if target is None and order in reading_index:
+            # 目标页损坏被跳过时，顺延到后面第一张真正进了 PDF 的页
+            for page in items[reading_index[order] + 1:]:
+                target = source_page_map.get(page.order)
+                if target is not None:
+                    break
+        if target is None:
+            continue
+        resolved.append((bookmark.title, bookmark.level, target))
+    return resolved
 
 
 def _read_bookmarks(contents: bytes | None, page_count: int, override: Path | None = None) -> list[Bookmark]:
@@ -901,14 +1081,24 @@ def convert_book(
         raise FileNotFoundError(source)
     output.parent.mkdir(parents=True, exist_ok=True)
     warnings: list[str] = []
+    timings = {key: 0.0 for key in ("open", "probe", "read", "decode", "part", "assemble", "write")}
+    timing_lock = threading.Lock()
+
+    def _stat(key: str, seconds: float) -> None:
+        with timing_lock:
+            timings[key] += seconds
+
     with tempfile.TemporaryDirectory(prefix="pdg2pdf-") as tmp:
+        started = time.perf_counter()
         book = open_book(source, temp=Path(tmp), progress=progress, passwords=passwords)
+        _stat("open", time.perf_counter() - started)
         try:
             files = book.pages
             image_widths: list[int] = []
             valid_files: list[_PageRef] = []
             blank_pages = 0
             for page in files:
+                probe_started = time.perf_counter()
                 relative_name = unicodedata.normalize("NFC", _repair_legacy_path_text(page.name))
                 if progress:
                     progress(0, len(files), f"准备：{relative_name}")
@@ -925,7 +1115,10 @@ def convert_book(
                         try:
                             image_widths.append(_probe_image_width(head))
                         except Exception:
-                            image_widths.append(_probe_image_width(page.read()))
+                            try:
+                                image_widths.append(_probe_image_width(page.read_head(_PROBE_HEAD_RETRY)))
+                            except Exception:
+                                image_widths.append(_probe_image_width(page.read()))
                     elif head.startswith(b"HH"):
                         image_widths.append(decoder._decode_size_for_pdg(page.read_head(160))[0])
                     elif _is_blank_data(head):
@@ -937,6 +1130,8 @@ def convert_book(
                     valid_files.append(page)
                 except Exception as exc:
                     warnings.append(f"Skipped page {relative_name}: failed to inspect: {exc}")
+                finally:
+                    _stat("probe", time.perf_counter() - probe_started)
             effective_dpi = options.dpi or (100 if image_widths and max(image_widths) < 1200 else 300)
             info = book.info()
             pdf = PdfWriter()
@@ -944,11 +1139,12 @@ def convert_book(
             workers = _worker_count(len(valid_files))
             window = workers * 2
             pending: dict[int, object] = {}
-            read_lock = threading.Lock()
+            read_lock = threading.Lock()  # 单句柄串行解压，保证 zipfile 不并发 seek
 
             def _submit(target: ThreadPoolExecutor, idx: int, page: _PageRef) -> None:
                 pending[idx] = target.submit(
-                    _page_parts, page, options, effective_dpi, read_lock, warnings
+                    _page_parts, page, options, effective_dpi, read_lock, warnings,
+                    stats=_stat,
                 )
 
             with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -960,6 +1156,7 @@ def convert_book(
                     while pending:
                         ready = min(pending)
                         parts, error = pending.pop(ready).result()
+                        assemble_started = time.perf_counter()
                         target_page = valid_files[ready]
                         target_name = unicodedata.normalize("NFC", _repair_legacy_path_text(target_page.name))
                         page_start = len(pdf.pages)
@@ -975,6 +1172,7 @@ def convert_book(
                                 warnings.append(f"Skipped page {target_name}: {exc}")
                         else:
                             warnings.append(f"Skipped page {target_name}: {error}")
+                        _stat("assemble", time.perf_counter() - assemble_started)
                         if progress:
                             progress(ready + 1, len(valid_files), target_name)
             if not pdf.pages:
@@ -997,7 +1195,17 @@ def convert_book(
                 target_width = options.fixed_width / target_dpi * 72
             _scale_pages_to_width(pdf, target_width)
 
-            final_title = title or info.get("书名", "").strip() or source.stem
+            inner_title = _inner_folder_title(files)
+            final_title = (
+                title
+                or info.get("书名", "").strip()
+                or inner_title
+                or source.stem
+            )
+            info = dict(info)
+            info["book_title"] = final_title
+            if inner_title:
+                info["inner_title"] = inner_title
             metadata = {"/Title": final_title, "/Creator": "pdg2pdf", "/Producer": "pdg2pdf"}
             author = info.get("作者", "").strip()
             if author:
@@ -1010,19 +1218,30 @@ def convert_book(
             pdf.add_metadata(metadata)
             if options.include_bookmarks:
                 bookmarks = _read_bookmarks(book.contents(), len(files), options.bookmarks_file)
+                generated = False
+                if not bookmarks and options.bookmark_fallback:
+                    bookmarks = _fallback_bookmarks(files, options.bookmark_fallback)
+                    generated = True
                 if bookmarks:
                     parents: list = [None]
-                    for bookmark in bookmarks:
-                        target = source_page_map.get(bookmark.page)
-                        if target is None:
-                            continue
-                        level = min(bookmark.level, len(parents) - 1)
+                    for title, raw_level, target in _resolve_bookmarks(
+                        bookmarks, files, source_page_map, by_number=not generated
+                    ):
+                        level = min(raw_level, len(parents) - 1)
                         parents = parents[: level + 1]
-                        item = pdf.add_outline_item(title=bookmark.title, page_number=target, parent=parents[-1])
+                        item = pdf.add_outline_item(title=title, page_number=target, parent=parents[-1])
                         parents.append(item)
+            write_started = time.perf_counter()
             with open(output, "wb") as output_file:
                 pdf.write(output_file)
                 page_count = len(pdf.pages)
+            _stat("write", time.perf_counter() - write_started)
         finally:
             book.close()
-    return ConversionResult(output, page_count, tuple(warnings), _normalize_meta(info))
+    return ConversionResult(
+        output,
+        page_count,
+        tuple(warnings),
+        _normalize_meta(info),
+        {key: round(value, 3) for key, value in timings.items()},
+    )

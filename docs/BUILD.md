@@ -30,7 +30,7 @@ cd pdg2pdf-android
 
 ```bash
 $ANDROID_HOME/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | head -2
-# package: name='com.pdg2pdf.android' versionCode='28' versionName='1.19.6' ...
+# package: name='com.pdg2pdf.android' versionCode='33' versionName='1.21.3' ...
 ```
 
 ## 三个会让你卡半天的坑

@@ -145,6 +145,8 @@ class WinZipAesReader:
         self._handle = open(path, "rb")
         self._password: bytes | None = None
         self._entries: dict[int, AesEntry] = {}
+        # 每个成员一份派生密钥缓存：PBKDF2 1000 轮，逐页重算会把整本书拖慢几百毫秒
+        self._keys: dict[int, bytes] = {}
         self._verified = False
 
     def entries(self, infos) -> list[AesEntry]:
@@ -170,6 +172,7 @@ class WinZipAesReader:
                 return False
         self._password = password
         self._verified = True
+        self._keys.clear()
         return True
 
     def find_password(self, infos, candidates, progress=None, workers: int | None = None, label: str = "正在试密码") -> bytes | None:
@@ -220,6 +223,37 @@ class WinZipAesReader:
             progress(total, total, f"密码表 {total} 条全部不对")
         return None
 
+    def _aes_key(self, entry: AesEntry) -> bytes:
+        key = self._keys.get(entry.payload_offset)
+        if key is None:
+            key, _mac, _verifier = derive_key(self._password, entry.salt, entry.strength)
+            self._keys[entry.payload_offset] = key
+        return key
+
+    def read_head(self, info, length: int) -> bytes:
+        """只解出开头 length 字节：探针量尺寸用，不为 2 KB 把整页解压一遍。"""
+        if not self._verified or self._password is None:
+            raise RuntimeError("AES 条目尚未通过密码校验")
+        entry = self._entries.get(info.header_offset)
+        if entry is None:
+            entry = parse_aes_entry(self._handle, info)
+        if entry is None:
+            return self.read(info)[:length]
+        if entry.method != 8 or _NATIVE is None:
+            return self.read(info)[:length]
+        block = 16
+        want = min(entry.payload_len, ((length + block - 1) // block) * block + block)
+        self._handle.seek(entry.payload_offset)
+        payload = bytearray(self._handle.read(want))
+        _lib, fn = _NATIVE
+        key = self._aes_key(entry)
+        buffer = (ctypes.c_ubyte * len(payload)).from_buffer(payload)
+        key_buffer = (ctypes.c_ubyte * len(key)).from_buffer_copy(key)
+        if fn(key_buffer, len(key), buffer, len(payload)) != 0:
+            raise RuntimeError("AES-CTR 解密失败")
+        engine = zlib.decompressobj(-15)
+        return engine.decompress(bytes(payload), length)
+
     def read(self, info) -> bytes:
         if not self._verified or self._password is None:
             raise RuntimeError("AES 条目尚未通过密码校验")
@@ -233,7 +267,7 @@ class WinZipAesReader:
         if _NATIVE is None:
             raise RuntimeError("缺少 AES 原生库 libpdg57f10.so，无法解密")
         _lib, fn = _NATIVE
-        key, _mac, _verifier = derive_key(self._password, entry.salt, entry.strength)
+        key = self._aes_key(entry)
         buffer = (ctypes.c_ubyte * len(payload)).from_buffer(payload)
         key_buffer = (ctypes.c_ubyte * len(key)).from_buffer_copy(key)
         if fn(key_buffer, len(key), buffer, len(payload)) != 0:

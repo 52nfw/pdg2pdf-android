@@ -48,14 +48,14 @@
 | 密码 | 内置 61,366 条，自动尝试；支持自定义密码表；「快速模式」只试前 1,285 条高频密码 |
 | 页面类型 | 57F10、00H、02H 双色页；10H、6xH 等彩色页；TIFF 兜底（G4 零重编码、LZW/PackBits 解码） |
 | 元数据 | 书名 / 作者 / 出版社 / 出版日期 / ISBN / SS 号 / 中图分类，来自 `meta.xml` |
-| 书签 | 读 `bookcontents.dat`，写进 PDF 大纲 |
+| 书签 | 优先读 `bookcontents.dat`（十进制页码 + 层级码）；包内没有目录时按页兜底生成「第 N 页」，首末页命名封面 / 封底 |
 | 排版 | 全书统一页宽，等比缩放，不裁字 |
 | 批量 | 多包串行；失败清单（书名 + 原因）；转换日志（最近 30 条，可导出 jsonl） |
-| 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`，锁屏也继续 |
-| 命名 | 沿用压缩包名 / 智能「书名_SS号」/ 自定义模板（见下表） |
+| 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`（6 小时）+ 转换线程提到前台优先级；可选忽略电池优化，息屏不降速 |
+| 命名 | 沿用压缩包名（包名是纯数字 SS 号时改用包内顶层目录名）/ 自定义模板（见下表） |
 | 界面 | 左边缘滑入侧边栏；设置项即时保存（手势返回也不丢） |
 
-命名模板可用字段：`{title}` `{author}` `{publisher}` `{pubdate}` `{isbn}` `{ssid}` `{pages}` `{clc}`
+命名模板可用字段：`{title}` `{author}` `{publisher}` `{pubdate}` `{isbn}` `{ssid}` `{pages}` `{clc}`（默认模板 `{title}_{author}`，不带页数尾巴）
 
 ## 工作原理
 
@@ -110,8 +110,8 @@ cd pdg2pdf-android/pdg2pdf-android
 
 | 层 | 命令 | 现状 |
 |---|---|---|
-| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 48 passed |
-| Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / ScanGuardTest / DocumentIdsTest` | 8/8 · 13/13 · 5/5 |
+| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 76 passed |
+| Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / ScanGuardTest / DocumentIdsTest` | 11/11 · 13/13 · 5/5 |
 
 `DocumentIdsTest` 里有一条专门复现"`DocumentsContract.isTreeUri()` 对四段 URI 误判导致递归失效"的 bug —— 这类问题只在真机 SAF 上出现，所以留在回归里。细节见 [docs/TESTING.md](docs/TESTING.md)。
 

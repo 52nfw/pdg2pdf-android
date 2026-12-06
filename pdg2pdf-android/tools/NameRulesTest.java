@@ -21,6 +21,13 @@ public class NameRulesTest {
 
         // zip 模式：不读 meta，沿用压缩包名
         check("zip 模式", "15213071", NameRules.render("zip", null, meta, 198, "15213071"));
+        // 纯数字包名（SS 号）优先用包内目录名/书名
+        check("纯数字包名+内层名", "大迷宫 奇境历险系列 神奇幻境_13580000",
+                NameRules.preferBookName("13580000", "大迷宫 奇境历险系列 神奇幻境_13580000"));
+        check("纯数字包名+无名", "13580000", NameRules.preferBookName("13580000", ""));
+        check("非数字包名不被覆盖", "黎族文化适应的心理学研究_15385371",
+                NameRules.preferBookName("黎族文化适应的心理学研究_15385371", "别的书名"));
+
         // 智能模式
         check("smart 模式", "最后一个舅舅_15213071", NameRules.render("smart", null, meta, 198, "15213071"));
         // 智能模式但无 SS 号

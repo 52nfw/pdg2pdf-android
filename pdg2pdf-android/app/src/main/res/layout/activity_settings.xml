@@ -183,15 +183,6 @@
                     android:textSize="14sp" />
 
                 <RadioButton
-                    android:id="@+id/rb_name_smart"
-                    android:layout_width="match_parent"
-                    android:layout_height="38dp"
-                    android:buttonTint="@drawable/radio_tint"
-                    android:text="智能取名：书名_SS号"
-                    android:textColor="#333F52"
-                    android:textSize="14sp" />
-
-                <RadioButton
                     android:id="@+id/rb_name_custom"
                     android:layout_width="match_parent"
                     android:layout_height="38dp"
@@ -207,7 +198,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:background="@drawable/bg_input"
-                android:hint="例如 {title}_{author}_{pages}"
+                android:hint="例如 {title}_{author}"
                 android:inputType="text"
                 android:paddingLeft="12dp"
                 android:paddingTop="10dp"
@@ -221,7 +212,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="可用变量：{title} {author} {publisher} {pubdate} {isbn} {ssid} {pages} {clc}"
+                android:text="可用变量：书名 {title} ｜ 作者 {author} ｜ 出版社 {publisher} ｜ 出版日期 {pubdate} ｜ ISBN {isbn} ｜ SS号 {ssid} ｜ 分类号 {clc}"
                 android:textColor="#9AA5B8"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -296,6 +287,52 @@
                 android:textColor="#1B2431"
                 android:textSize="15sp"
                 android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="后台全速（忽略电池优化，息屏也按前台算力跑）"
+                    android:textColor="#333F52"
+                    android:textSize="14sp" />
+
+                <Switch
+                    android:id="@+id/sw_full_speed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:thumbTint="#FFFFFF"
+                    android:trackTint="@drawable/radio_tint" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="自动书签（包内没有目录时，每页打一个「第 N 页」）"
+                    android:textColor="#333F52"
+                    android:textSize="14sp" />
+
+                <Switch
+                    android:id="@+id/sw_auto_bookmarks"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:thumbTint="#FFFFFF"
+                    android:trackTint="@drawable/radio_tint" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"

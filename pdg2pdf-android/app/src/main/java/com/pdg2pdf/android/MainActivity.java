@@ -588,6 +588,9 @@ public class MainActivity extends Activity {
         final File cache = getCacheDir();
 
         new Thread(() -> {
+            // 息屏/切后台时，普通线程会被调度器压到小核并按 nice 0 公平排队，
+            // 提到前台优先级后与前台进程同档，实测能明显减少熄屏后的降速
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND);
             if (kind == 2) {
                 List<ZipItem> zips = listZipDocuments(srcUri, prefs.getBoolean(SettingsActivity.KEY_RECURSIVE, false));
                 if (!zips.isEmpty()) {
@@ -656,7 +659,8 @@ public class MainActivity extends Activity {
                         title,
                         passwordFile == null ? "" : passwordFile.getAbsolutePath(),
                         manualPassword,
-                        prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false));
+                        prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false),
+                        (prefs.getBoolean(SettingsActivity.KEY_AUTO_BOOKMARKS, true) ? 1 : 0));
 
                 final long engineMs = System.currentTimeMillis() - prepareStart - prepareMs;
                 String jsonResult = result == null ? "{}" : result.toString();
@@ -732,7 +736,8 @@ public class MainActivity extends Activity {
                 wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pdg2pdf:convert");
                 wakeLock.setReferenceCounted(false);
             }
-            wakeLock.acquire(3L * 60 * 60 * 1000);
+            // 批量转换可能连跑几小时，锁给足 6 小时，结束即释放
+            wakeLock.acquire(6L * 60 * 60 * 1000);
         } catch (Throwable error) {
             Log.w(TAG, "唤醒锁获取失败", error);
         }
@@ -940,7 +945,8 @@ public class MainActivity extends Activity {
                         title,
                         passwordFile == null ? "" : passwordFile.getAbsolutePath(),
                         manualPassword,
-                        prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false));
+                        prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false),
+                        (prefs.getBoolean(SettingsActivity.KEY_AUTO_BOOKMARKS, true) ? 1 : 0));
                 String json = result == null ? "{}" : result.toString();
                 int pages = parseInt(json, "page_count");
                 double seconds = parseDouble(json, "seconds");
@@ -1181,15 +1187,17 @@ public class MainActivity extends Activity {
 
     private String outputBaseName(String json, String fallback) {
         String mode = prefs.getString(SettingsActivity.KEY_NAME_MODE, "zip");
-        if ("zip".equals(mode)) {
-            // 沿用压缩包名，不读 meta
-            return NameRules.sanitize(fallback);
-        }
         Map<String, String> meta = new HashMap<>();
         int pages = 0;
+        String bookTitle = "";
         try {
             JSONObject root = new JSONObject(json);
             pages = root.optInt("page_count", 0);
+            // 优先用包内顶层目录名（用户要的「解压后的文件名」），没有就退回书名
+            bookTitle = root.optString("inner_title", "");
+            if (bookTitle.isEmpty()) {
+                bookTitle = root.optString("book_title", "");
+            }
             JSONObject obj = root.optJSONObject("meta");
             if (obj != null) {
                 for (java.util.Iterator<String> it = obj.keys(); it.hasNext(); ) {
@@ -1198,6 +1206,10 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception ignored) {
+        }
+        if ("zip".equals(mode)) {
+            // 沿用压缩包名；纯数字包名（SS 号）时改用包内目录名/书名
+            return NameRules.sanitize(NameRules.preferBookName(fallback, bookTitle));
         }
         return NameRules.render(mode, prefs.getString(SettingsActivity.KEY_NAME_TEMPLATE, NameRules.KEY_TEMPLATE),
                 meta, pages, fallback);
@@ -1320,9 +1332,9 @@ public class MainActivity extends Activity {
                         tvStatus.setText(message);
                     }
                 }
-                handler.postDelayed(this, 300);
+                handler.postDelayed(this, 1000);
             }
-        }, 300);
+        }, 1000);
     }
 
     private String readText(File file) throws Exception {
@@ -1373,8 +1385,29 @@ public class MainActivity extends Activity {
             message.append("（原生库没加载成功，页数多时会明显慢）");
         }
         message.append("\n保存为：").append(savedName).append("（").append(folder).append("）");
+        String timings = timingLine(json);
+        if (!timings.isEmpty()) {
+            message.append("\n").append(timings);
+        }
         message.append("\n").append(warnings.isEmpty() ? "没有跳过的页。" : "部分页跳过：\n" + warnings);
         showSheet("转换完成", message.toString(), "打开 PDF", this::openOutput, "关闭", null, false, null, null);
+    }
+
+    /** 引擎分阶段耗时（秒）。解码/封装/读取是多线程合计，不等于墙钟。 */
+    private String timingLine(String json) {
+        try {
+            JSONObject t = new JSONObject(json).optJSONObject("timings");
+            if (t == null) {
+                return "";
+            }
+            return String.format(java.util.Locale.CHINA,
+                    "引擎明细：打开 %.2f · 探测 %.2f · 解压读取 %.2f · 解码 %.2f · 封装 %.2f · 合并 %.2f · 写盘 %.2f（秒，后四项为多线程合计）",
+                    t.optDouble("open", 0), t.optDouble("probe", 0), t.optDouble("read", 0),
+                    t.optDouble("decode", 0), t.optDouble("part", 0),
+                    t.optDouble("assemble", 0), t.optDouble("write", 0));
+        } catch (Exception error) {
+            return "";
+        }
     }
 
     private void finishFailure(String message) {

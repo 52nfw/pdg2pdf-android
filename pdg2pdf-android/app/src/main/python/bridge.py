@@ -71,6 +71,14 @@ def engine_name() -> str:
     return decoder.native_engine()
 
 
+def _clean_title(title: str) -> str | None:
+    """包名是纯数字 SS 号（13580000.zip）时不要拿它当书名，交给 engine 从内层目录/书名里取。"""
+    name = (title or "").strip()
+    if not name or name.isdigit():
+        return None
+    return name
+
+
 def convert(
     source: str,
     output: str,
@@ -79,6 +87,7 @@ def convert(
     passwords_file: str = "",
     manual_password: str = "",
     fast_password_only: bool = False,
+    bookmark_fallback: int = 1,
 ) -> str:
     """转换一本书，返回 JSON 结果字符串。"""
     global _state_file
@@ -86,7 +95,7 @@ def convert(
     _progress(0, 0, "正在准备")
     tempfile.tempdir = os.path.dirname(os.path.abspath(state_file))
 
-    from pdg2pdf.converter import convert_book
+    from pdg2pdf.converter import ConversionOptions, convert_book
 
     started = time.time()
     from pdg2pdf.converter import builtin_passwords
@@ -94,7 +103,7 @@ def convert(
     # 内置表先行（前 1.3k 条覆盖绝大多数书源），用户自己的表随后补充，去重保序
     merged: list[str] = []
     seen: set[str] = set()
-    for word in builtin_passwords() + read_passwords(passwords_file):
+    for word in list(builtin_passwords()) + read_passwords(passwords_file):
         if word not in seen:
             seen.add(word)
             merged.append(word)
@@ -108,9 +117,10 @@ def convert(
     result = convert_book(
         source,
         output,
-        title=title.strip() or None,
+        title=_clean_title(title),
         progress=_progress,
         passwords=passwords or None,
+        options=ConversionOptions(bookmark_fallback=int(bookmark_fallback)),
     )
     _progress(result.page_count, result.page_count, "转换完成")
     return json.dumps(
@@ -121,7 +131,10 @@ def convert(
             "passwords": len(passwords),
             "engine": engine_name(),
             "meta": {k: v for k, v in (result.meta or {}).items() if isinstance(v, str)},
+            "timings": dict(getattr(result, "timings", {}) or {}),
             "title": title.strip(),
+            "book_title": (result.meta or {}).get("book_title", ""),
+            "inner_title": (result.meta or {}).get("inner_title", ""),
         },
         ensure_ascii=False,
     )

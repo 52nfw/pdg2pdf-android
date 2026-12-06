@@ -12,7 +12,7 @@ import java.util.Map;
  */
 public final class NameRules {
 
-    public static final String KEY_TEMPLATE = "{title}_{author}_{pages}";
+    public static final String KEY_TEMPLATE = "{title}_{author}";
 
     private static final String[] VARS = {
             "title", "author", "publisher", "pubdate", "isbn", "ssid", "clc"
@@ -50,6 +50,22 @@ public final class NameRules {
             cleaned = title;
         }
         return sanitize(cleaned);
+    }
+
+    /**
+     * 「沿用压缩包名」模式下，如果包名是纯数字 SS 号（13580000.zip），
+     * 而包内顶层目录/书名给得出真名字，就用真名字，避免一堆 13580000.pdf。
+     */
+    public static String preferBookName(String zipName, String bookTitle) {
+        String zipped = zipName == null ? "" : zipName.trim();
+        String book = bookTitle == null ? "" : bookTitle.trim();
+        if (zipped.isEmpty()) {
+            return book;
+        }
+        if (!zipped.matches("\\d{5,}")) {
+            return zipped;
+        }
+        return book.isEmpty() ? zipped : book;
     }
 
     /** 去掉文件系统不允许的字符，控制长度；结果为空时给个兜底名。 */

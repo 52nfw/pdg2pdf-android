@@ -25,6 +25,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_WRITE_LOG = "write_log";
     static final String KEY_RECURSIVE = "folder_recursive";
     static final String KEY_DELETE_SOURCE = "delete_source_after";
+    static final String KEY_AUTO_BOOKMARKS = "auto_bookmarks"; // true=每页一个书签（兜底），false=不打
 
     private static final int REQ_EXPORT_LOG = 41;
 
@@ -46,7 +47,6 @@ public class SettingsActivity extends Activity {
 
         RadioGroup group = findViewById(R.id.rg_name_mode);
         RadioButton rbZip = findViewById(R.id.rb_name_zip);
-        RadioButton rbSmart = findViewById(R.id.rb_name_smart);
         RadioButton rbCustom = findViewById(R.id.rb_name_custom);
         EditText template = findViewById(R.id.et_name_template);
         Switch recursive = findViewById(R.id.sw_recursive);
@@ -55,15 +55,29 @@ public class SettingsActivity extends Activity {
         Switch failureList = findViewById(R.id.sw_failure_list);
         Switch writeLog = findViewById(R.id.sw_write_log);
 
+        Switch autoBookmarks = findViewById(R.id.sw_auto_bookmarks);
+        autoBookmarks.setChecked(prefs.getBoolean(KEY_AUTO_BOOKMARKS, true));
+        autoBookmarks.setOnCheckedChangeListener((b, checked) ->
+                prefs.edit().putBoolean(KEY_AUTO_BOOKMARKS, checked).apply());
+
         String mode = prefs.getString(KEY_NAME_MODE, "zip");
         if ("smart".equals(mode)) {
-            rbSmart.setChecked(true);
-        } else if ("custom".equals(mode)) {
+            // 「智能取名」已下线：老设置直接回落成沿用包名
+            mode = "zip";
+            prefs.edit().putString(KEY_NAME_MODE, mode).apply();
+        }
+        if ("custom".equals(mode)) {
             rbCustom.setChecked(true);
         } else {
             rbZip.setChecked(true);
         }
-        template.setText(prefs.getString(KEY_NAME_TEMPLATE, "{title}_{author}_{pages}"));
+        String savedTemplate = prefs.getString(KEY_NAME_TEMPLATE, NameRules.KEY_TEMPLATE);
+        if ("{title}_{author}_{pages}".equals(savedTemplate)) {
+            // 老默认模板带页数尾巴（13580000_36.pdf），升级后改成不带页数
+            savedTemplate = NameRules.KEY_TEMPLATE;
+            prefs.edit().putString(KEY_NAME_TEMPLATE, savedTemplate).apply();
+        }
+        template.setText(savedTemplate);
         recursive.setChecked(prefs.getBoolean(KEY_RECURSIVE, false));
         deleteSource.setChecked(prefs.getBoolean(KEY_DELETE_SOURCE, false));
         fast.setChecked(prefs.getBoolean(KEY_FAST_PASSWORD, false));
@@ -83,8 +97,7 @@ public class SettingsActivity extends Activity {
                 prefs.edit().putBoolean(KEY_WRITE_LOG, checked).apply());
 
         group.setOnCheckedChangeListener((g, checkedId) -> {
-            String picked = checkedId == R.id.rb_name_smart ? "smart"
-                    : checkedId == R.id.rb_name_custom ? "custom" : "zip";
+            String picked = checkedId == R.id.rb_name_custom ? "custom" : "zip";
             prefs.edit().putString(KEY_NAME_MODE, picked).apply();
             template.setEnabled(checkedId == R.id.rb_name_custom);
             template.setAlpha(checkedId == R.id.rb_name_custom ? 1f : 0.45f);
@@ -115,6 +128,45 @@ public class SettingsActivity extends Activity {
         findViewById(R.id.btn_export_log).setOnClickListener(v -> exportLog());
         if (getIntent() != null && getIntent().getBooleanExtra("export_log", false)) {
             findViewById(R.id.btn_export_log).post(this::exportLog);
+        }
+    }
+
+    /** 电池优化白名单状态由系统持有，每次回到设置页都重读一次。 */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Switch fullSpeed = findViewById(R.id.sw_full_speed);
+        fullSpeed.setChecked(isIgnoringBatteryOptimizations());
+        fullSpeed.setOnCheckedChangeListener((b, checked) -> {
+            if (checked == isIgnoringBatteryOptimizations()) {
+                return;
+            }
+            requestBatteryOptimization(checked);
+        });
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        try {
+            android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            return power != null && power.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    private void requestBatteryOptimization(boolean wantIgnore) {
+        try {
+            android.net.Uri pkg = android.net.Uri.parse("package:" + getPackageName());
+            Intent intent = wantIgnore
+                    ? new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+                    : new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            startActivity(intent);
+        } catch (Throwable error) {
+            Toast.makeText(this, "系统没有这个设置页，请到「电池 → 应用耗电管理」里为本应用选择「无限制」", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Throwable ignored) {
+            }
         }
     }
 

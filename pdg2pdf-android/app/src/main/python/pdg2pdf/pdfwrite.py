@@ -35,6 +35,183 @@ def _prepare(image: Image.Image) -> tuple[bytes, str]:
     return image.convert("RGB").tobytes(), "DeviceRGB"
 
 
+_SOF_MARKERS = frozenset(
+    {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+)
+
+
+def jpeg_frame_info(data: bytes, *, require_eoi: bool = True) -> tuple[int, int, str] | None:
+    """只扫 JPEG 的 SOF 段拿宽高与色彩空间，不调用 libjpeg 解码。
+
+    返回 (宽, 高, "DeviceGray"|"DeviceRGB")；任何不确定的情况都返回 None，
+    让调用方回退到 Pillow 的完整解码路径，保证输出与旧实现一致。
+    """
+    if not data.startswith(b"\xff\xd8"):
+        return None
+    if require_eoi and data.rfind(b"\xff\xd9") < 0:
+        return None
+    pos, total = 2, len(data)
+    while pos + 3 < total:
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        marker = data[pos + 1]
+        if marker == 0xFF:
+            pos += 1
+            continue
+        if marker == 0xD8 or marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            pos += 2
+            continue
+        if marker == 0xDA:
+            return None
+        segment = int.from_bytes(data[pos + 2 : pos + 4], "big")
+        if segment < 2:
+            return None
+        if marker in _SOF_MARKERS:
+            if pos + 10 > total:
+                return None
+            precision = data[pos + 4]
+            height = int.from_bytes(data[pos + 5 : pos + 7], "big")
+            width = int.from_bytes(data[pos + 7 : pos + 9], "big")
+            components = data[pos + 9]
+            # 高位深、4 分量（CMYK/YCCK）在 PDF 里的处理与 Pillow 路径不同，一律回退
+            if precision != 8 or width <= 0 or height <= 0 or components not in (1, 3):
+                return None
+            return width, height, "DeviceGray" if components == 1 else "DeviceRGB"
+        pos += 2 + segment
+    return None
+
+
+def jpeg_to_pdf(data: bytes, dpi: float, info: tuple[int, int, str] | None = None) -> bytes | None:
+    """JPEG 直通：不解码像素，只按 SOF 头部信息拼页。返回 None 表示需回退。"""
+    if info is None:
+        info = jpeg_frame_info(data)
+    if info is None:
+        return None
+    width_px, height_px, colorspace = info
+    return _assemble_single_page(
+        stream=data,
+        width_px=width_px,
+        height_px=height_px,
+        colorspace=colorspace,
+        flate=False,
+        dpi=dpi,
+    )
+
+
+def _assemble_single_page(
+    *,
+    stream: bytes,
+    width_px: int,
+    height_px: int,
+    colorspace: str,
+    flate: bool,
+    dpi: float,
+    bits: int = 8,
+    decode_parms: bytes | None = None,
+) -> bytes:
+    page_width = width_px / dpi * 72.0
+    page_height = height_px / dpi * 72.0
+    objects: list[bytes] = []
+    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    objects.append(b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+    objects.append(
+        (
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.4f %.4f] "
+            "/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"
+            % (page_width, page_height)
+        ).encode("ascii")
+    )
+    filter_name = b"/FlateDecode" if flate else b"/DCTDecode"
+    extra = decode_parms or b""
+    objects.append(
+        (
+            "<< /Type /XObject /Subtype /Image /Width %d /Height %d "
+            "/ColorSpace /%s /BitsPerComponent %d /Filter %s%s /Length %d >>\nstream\n"
+            % (width_px, height_px, colorspace, bits, filter_name.decode("ascii"), extra.decode("ascii"), len(stream))
+        ).encode("ascii")
+        + stream
+        + b"\nendstream"
+    )
+    content = ("q %.4f 0 0 %.4f 0 0 cm /Im0 Do Q\n" % (page_width, page_height)).encode("ascii")
+    objects.append(b"<< /Length %d >>\nstream\n" % len(content) + content + b"endstream")
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets: list[int] = []
+    for index, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += ("%d 0 obj\n" % index).encode("ascii") + body + b"\nendobj\n"
+    xref_at = len(out)
+    out += ("xref\n0 %d\n" % (len(objects) + 1)).encode("ascii")
+    out += b"0000000000 65535 f \n"
+    for offset in offsets:
+        out += ("%010d 00000 n \n" % offset).encode("ascii")
+    out += (
+        "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
+        % (len(objects) + 1, xref_at)
+    ).encode("ascii")
+    return bytes(out)
+
+
+def png_stream_info(data: bytes) -> tuple[int, int, str, bytes] | None:
+    """读 PNG 的 IHDR 与 IDAT：8 位、非隔行、灰度/RGB 时可以把 IDAT 直接塞进 PDF。
+
+    PNG 的 IDAT 本身就是一个 zlib 流，行首的 filter 字节正好对应 PDF 的
+    /Predictor 15，所以这种页能做到零解码、零重压缩。带 alpha、调色板、16 位、
+    隔行扫描的一律返回 None 交给 Pillow。
+    """
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 33:
+        return None
+    if data[12:16] != b"IHDR":
+        return None
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    bit_depth = data[24]
+    color_type = data[25]
+    interlace = data[28]
+    if width <= 0 or height <= 0 or bit_depth != 8 or interlace != 0:
+        return None
+    if color_type == 0:
+        colorspace, colors = "DeviceGray", 1
+    elif color_type == 2:
+        colorspace, colors = "DeviceRGB", 3
+    else:
+        return None
+    pos, total, idat = 8, len(data), bytearray()
+    while pos + 8 <= total:
+        length = int.from_bytes(data[pos : pos + 4], "big")
+        kind = data[pos + 4 : pos + 8]
+        body_start = pos + 8
+        body_end = body_start + length
+        if body_end > total:
+            return None
+        if kind == b"IDAT":
+            idat += data[body_start:body_end]
+        elif kind == b"IEND":
+            break
+        pos = body_end + 4
+    if not idat:
+        return None
+    parms = "<< /Predictor 15 /Colors %d /BitsPerComponent 8 /Columns %d >>" % (colors, width)
+    return width, height, colorspace, bytes(idat)
+
+
+def png_to_pdf(data: bytes, dpi: float) -> bytes | None:
+    info = png_stream_info(data)
+    if info is None:
+        return None
+    width_px, height_px, colorspace, stream = info
+    return _assemble_single_page(
+        stream=stream,
+        width_px=width_px,
+        height_px=height_px,
+        colorspace=colorspace,
+        flate=True,
+        dpi=dpi,
+        decode_parms=(" /DecodeParms " + "<< /Predictor 15 /Colors %d /BitsPerComponent 8 /Columns %d >>"
+                      % (1 if colorspace == "DeviceGray" else 3, width_px)).encode("ascii"),
+    )
+
+
 def image_to_pdf(data: bytes, dpi: float) -> bytes:
     """把一张图片编码成单页 PDF 字节流。
 
@@ -43,6 +220,14 @@ def image_to_pdf(data: bytes, dpi: float) -> bytes:
     """
     if dpi <= 0:
         raise ValueError("dpi must be positive")
+    if data[:2] == b"\xff\xd8":
+        fast = jpeg_to_pdf(data, dpi)
+        if fast is not None:
+            return fast
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        fast = png_to_pdf(data, dpi)
+        if fast is not None:
+            return fast
     with Image.open(io.BytesIO(data)) as image:
         image.load()
         width_px, height_px = image.size
@@ -59,47 +244,14 @@ def image_to_pdf(data: bytes, dpi: float) -> bytes:
             stream = zlib.compress(pixels, 6)
             flate = True
 
-    page_width = width_px / dpi * 72.0
-    page_height = height_px / dpi * 72.0
-
-    objects: list[bytes] = []
-    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
-    objects.append(b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-    objects.append(
-        (
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.4f %.4f] "
-            "/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"
-            % (page_width, page_height)
-        ).encode("ascii")
+    return _assemble_single_page(
+        stream=stream,
+        width_px=width_px,
+        height_px=height_px,
+        colorspace=colorspace,
+        flate=flate,
+        dpi=dpi,
     )
-    filter_name = b"/FlateDecode" if flate else b"/DCTDecode"
-    objects.append(
-        (
-            "<< /Type /XObject /Subtype /Image /Width %d /Height %d "
-            "/ColorSpace /%s /BitsPerComponent 8 /Filter %s /Length %d >>\nstream\n"
-            % (width_px, height_px, colorspace, filter_name.decode("ascii"), len(stream))
-        ).encode("ascii")
-        + stream
-        + b"\nendstream"
-    )
-    content = ("q %.4f 0 0 %.4f 0 0 cm /Im0 Do Q\n" % (page_width, page_height)).encode("ascii")
-    objects.append(b"<< /Length %d >>\nstream\n" % len(content) + content + b"endstream")
-
-    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    offsets: list[int] = []
-    for index, body in enumerate(objects, 1):
-        offsets.append(len(out))
-        out += ("%d 0 obj\n" % index).encode("ascii") + body + b"\nendobj\n"
-    xref_at = len(out)
-    out += ("xref\n0 %d\n" % (len(objects) + 1)).encode("ascii")
-    out += b"0000000000 65535 f \n"
-    for offset in offsets:
-        out += ("%010d 00000 n \n" % offset).encode("ascii")
-    out += (
-        "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
-        % (len(objects) + 1, xref_at)
-    ).encode("ascii")
-    return bytes(out)
 
 
 def ccitt_g4_to_pdf(raw: bytes, width_px: int, height_px: int, dpi: float, white_is_zero: bool) -> bytes:
