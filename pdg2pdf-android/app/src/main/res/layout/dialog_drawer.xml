@@ -115,7 +115,7 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- 4. 新版本日志：有新版本时右侧亮红点 -->
+        <!-- 4. 检查更新：有新版本时右侧亮红点，点开弹窗直接看该版更新日志 -->
         <LinearLayout
             android:id="@+id/menu_update"
             android:layout_width="match_parent"
@@ -127,14 +127,14 @@
             <ImageView
                 android:layout_width="22dp"
                 android:layout_height="22dp"
-                android:contentDescription="新版本日志"
+                android:contentDescription="检查更新"
                 android:src="@drawable/ic_update" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="14dp"
-                android:text="新版本日志"
+                android:text="检查更新"
                 android:textColor="#1B2431"
                 android:textSize="14sp" />
 

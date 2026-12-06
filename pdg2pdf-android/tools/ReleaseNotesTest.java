@@ -98,6 +98,20 @@ public class ReleaseNotesTest {
         has("h1 → h3", hd, "<h3>一级</h3>");
         has("h3 → h4", hd, "<h4>三级</h4>");
 
+        // ---- 更新弹窗正文：一行版本信息 + Release 说明 + 覆盖安装提示
+        String dlg = ReleaseNotes.updateDialogHtml("当前 v1.25.0 → 最新 1.25.1 · 发布于 2026-12-07",
+                "## 这次改的是「更新提示」\n\n- 弹窗正文换成 Release 原文\n");
+        has("弹窗正文有版本行", dlg, "<p>当前 v1.25.0 → 最新 1.25.1 · 发布于 2026-12-07</p>");
+        has("弹窗正文渲染了日志标题", dlg, "<h3>这次改的是「更新提示」</h3>");
+        has("弹窗正文渲染了列表", dlg, "<li>弹窗正文换成 Release 原文</li>");
+        has("弹窗正文带覆盖安装提示", dlg, "覆盖安装即可，设置和已经转好的 PDF 都不受影响。");
+        String emptyDlg = ReleaseNotes.updateDialogHtml("当前 v1.0 → 最新 1.1", "");
+        has("说明为空时给兜底文案", emptyDlg, "这一版没写更新说明，可以去 Release 页看。");
+        ok("说明为空不出现空 <p></p>", !emptyDlg.contains("<p></p>"), emptyDlg);
+        String unsafe = ReleaseNotes.updateDialogHtml("当前 v1.0 <script>alert(1)</script> → 最新 1.1", "");
+        ok("版本行被转义", unsafe.contains("&lt;script&gt;") && !unsafe.contains("<script>"), unsafe);
+        ok("null 说明不炸", ReleaseNotes.updateDialogHtml(null, null).contains("没写更新说明"), "null");
+
         System.out.println("\n结果：" + pass + " passed, " + fail + " failed");
         if (fail > 0) {
             System.exit(1);

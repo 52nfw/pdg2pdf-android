@@ -189,4 +189,21 @@ public final class ReleaseNotes {
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;");
     }
+
+    /**
+     * 更新弹窗的正文：一行「当前 → 最新 · 发布日期」，中间是该版本 Release 说明渲染出来的内容，
+     * 末尾一句覆盖安装的说明。说明为空时给一句兜底，不留空白。
+     */
+    public static String updateDialogHtml(String head, String markdown) {
+        StringBuilder out = new StringBuilder();
+        out.append("<p>").append(escape(head == null ? "" : head)).append("</p>");
+        String body = toHtml(markdown);
+        if (body.isEmpty()) {
+            out.append("<p>这一版没写更新说明，可以去 Release 页看。</p>");
+        } else {
+            out.append(body);
+        }
+        out.append("<p>覆盖安装即可，设置和已经转好的 PDF 都不受影响。</p>");
+        return out.toString();
+    }
 }

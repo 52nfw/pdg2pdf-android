@@ -32,15 +32,23 @@
             android:textSize="19sp" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tv_dialog_message"
+    <ScrollView
+        android:id="@+id/sv_dialog_scroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:letterSpacing="0.01"
-        android:lineSpacingExtra="5dp"
-        android:textColor="#4C5768"
-        android:textSize="14sp" />
+        android:scrollbars="vertical">
+
+        <TextView
+            android:id="@+id/tv_dialog_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoLink="web"
+            android:letterSpacing="0.01"
+            android:lineSpacingExtra="5dp"
+            android:textColor="#4C5768"
+            android:textSize="14sp" />
+    </ScrollView>
 
     <LinearLayout
         android:id="@+id/box_dialog_input"

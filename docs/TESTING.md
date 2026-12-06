@@ -42,7 +42,7 @@ java -cp /tmp/t NameRulesTest      # 27 项：三级取名、无信息量包名�
 java -cp /tmp/t VersionTagTest     # 11 项：v1.2.0 / v1.10.0 逐段比较、前缀与脏后缀归一化、非版本串拒绝
 java -cp /tmp/t ScanGuardTest      # 13 项：深度 25/26、重复目录、预算边界
 java -cp /tmp/t DocumentIdsTest    #  5 项：两段/四段 URI 的 id 解析
-java -cp /tmp/t ReleaseNotesTest   # 28 项：Release 正文的 Markdown → HTML（标题/列表/引用/代码块/链接/CJK 折行）
+java -cp /tmp/t ReleaseNotesTest   # 36 项：Release 正文的 Markdown → HTML（标题/列表/引用/代码块/链接/CJK 折行）+ 更新弹窗正文拼装
 ```
 
 `DocumentIdsTest` 里有一条**故意复现 bug** 的用例：四段 URI `content://auth/tree/<rootId>/document/<childId>`，期望拿到 `child001` 而不是 `rootId`。旧实现用 `DocumentsContract.isTreeUri()` 判断，对四段也返回 true，于是递归永远只扫第一层——这个 bug 在真机上表现为"开了递归开关却扫不出子目录"。
@@ -63,7 +63,7 @@ java -cp /tmp/t ReleaseNotesTest   # 28 项：Release 正文的 Markdown → HTM
 - [ ] 包名叫 `input.zip` 的样本 → 输出文件名不是 `input.pdf`
 - [ ] 侧边栏「使用教程」「常见问题」→ 各自打开独立页面（标题与正文都不含另一页内容），返回不白屏
 - [ ] 有新版时侧边栏亮红点；关掉「启动时检查更新」后不再发请求
-- [ ] 点红点进「新版本日志」，卡片里是该版 Release 正文（不是一句「有新版本」）、带发布日期，标题/列表/代码都正常
+- [ ] 点「检查更新」弹窗正文是该版 Release 正文（不是一句「有新版本」）、带发布日期，标题/列表/代码都正常，长文能滚
 - [ ] 侧边栏 / 关于页的 GitHub 入口 → 都能打开仓库
 - [ ] 版权行居中、点击无跳转
 

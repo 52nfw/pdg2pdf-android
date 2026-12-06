@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.content.ContentValues;
@@ -207,17 +208,41 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 打开「新版本日志」；启动时查到的更新信息一并带过去，页面顶部会插一张可更新卡片。 */
-    private void openChangelog() {
-        Intent it = new Intent(this, ChangelogActivity.class);
-        if (pendingUpdate != null) {
-            it.putExtra(ChangelogActivity.EXTRA_NEWER, true)
-                    .putExtra(ChangelogActivity.EXTRA_LATEST, pendingUpdate.latest)
-                    .putExtra(ChangelogActivity.EXTRA_NOTES, pendingUpdate.notes)
-                    .putExtra(ChangelogActivity.EXTRA_URL, pendingUpdate.url)
-                    .putExtra(ChangelogActivity.EXTRA_PUBLISHED, pendingUpdate.published);
+    /** 手动点「检查更新」：查一次，有新版本就弹窗（弹窗里直接显示该版本的更新日志）。 */
+    private void manualCheckUpdate() {
+        android.widget.Toast.makeText(this, "正在检查…", android.widget.Toast.LENGTH_SHORT).show();
+        UpdateChecker.check(currentVersionName(), info -> {
+            if (info.error != null) {
+                showSheet("检查更新失败", "没能连上 GitHub：" + info.error
+                                + "\n\n不影响使用，转换功能完全离线。",
+                        "知道了", null, null, null, false, null, null);
+                return;
+            }
+            if (info.newer) {
+                pendingUpdate = info;
+                showUpdateSheet(info);
+            } else {
+                showSheet("已是最新版本", "当前 v" + currentVersionName() + "，GitHub 上没有更新的版本。",
+                        "知道了", null, null, null, false, null, null);
+            }
+        });
+    }
+
+    /**
+     * 发现新版本时的弹窗：正文就是该版本 Release 里写的更新日志（GitHub 上写什么，这里显示什么），
+     * Markdown 由 ReleaseNotes 转成 HTML，用 TextView 渲染成可滚动的一屏。
+     * 顶部一行是「当前 → 最新 · 发布日期」；仍然不强制，装不装随你。
+     */
+    private void showUpdateSheet(UpdateChecker.Info info) {
+        String head = "当前 v" + currentVersionName() + " → 最新 " + info.latest;
+        if (info.published != null && info.published.length() >= 10) {
+            head += " · 发布于 " + info.published.substring(0, 10);
         }
-        startActivity(it);
+        String html = ReleaseNotes.updateDialogHtml(head, info.notes);
+        CharSequence message = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT);
+        showSheet("发现新版本 " + info.latest, message,
+                "去下载", () -> openUrl(this, info.url.isEmpty() ? RELEASES_URL : info.url),
+                "以后再说", null, false, null, null);
     }
 
     /** targetSdk 35+ 会强制 edge-to-edge，内容会画到状态栏下面；这里按系统栏高度补 padding。 */
@@ -440,6 +465,7 @@ public class MainActivity extends Activity {
             messageView.setVisibility(View.GONE);
         } else {
             messageView.setText(message);
+            messageView.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         }
         if (input) {
             inputBox.setVisibility(View.VISIBLE);
@@ -470,6 +496,19 @@ public class MainActivity extends Activity {
             int screenWidth = getResources().getDisplayMetrics().widthPixels;
             params.width = Math.min(screenWidth - (int) (44 * density), (int) (420 * density));
             window.setAttributes(params);
+        }
+        // 更新日志可能很长：正文区最高占屏幕一半，超出部分在弹窗里滚动
+        final View messageScroll = view.findViewById(R.id.sv_dialog_scroll);
+        if (messageScroll != null) {
+            messageScroll.post(() -> {
+                int screenHeight = getResources().getDisplayMetrics().heightPixels;
+                int max = (int) (screenHeight * 0.5);
+                if (messageScroll.getHeight() > max) {
+                    ViewGroup.LayoutParams lp = messageScroll.getLayoutParams();
+                    lp.height = max;
+                    messageScroll.setLayoutParams(lp);
+                }
+            });
         }
 
         primary.setOnClickListener(v -> {
@@ -1125,13 +1164,13 @@ public class MainActivity extends Activity {
         if (version != null) {
             String hint = pendingUpdate == null
                     ? "v" + currentVersionName() + " · 作者 小小随风"
-                    : "v" + currentVersionName() + " · 有新版本 " + pendingUpdate.latest + "，看日志";
+                    : "v" + currentVersionName() + " · 有新版本 " + pendingUpdate.latest + "，点这里看日志";
             version.setText(hint);
             if (pendingUpdate != null) {
                 version.setTextColor(0xFF2E63DC);
                 version.setOnClickListener(v -> {
                     dialog.dismiss();
-                    openChangelog();
+                    showUpdateSheet(pendingUpdate);
                 });
             }
         }
@@ -1155,7 +1194,11 @@ public class MainActivity extends Activity {
         });
         dialog.findViewById(R.id.menu_update).setOnClickListener(v -> {
             dialog.dismiss();
-            openChangelog();
+            if (pendingUpdate != null) {
+                showUpdateSheet(pendingUpdate);
+            } else {
+                manualCheckUpdate();
+            }
         });
         dialog.findViewById(R.id.menu_about).setOnClickListener(v -> {
             dialog.dismiss();
