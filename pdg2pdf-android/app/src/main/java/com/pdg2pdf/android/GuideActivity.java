@@ -11,16 +11,31 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 /**
- * 使用教程 · 常见问题。
+ * 内置文档页：使用教程 / 常见问题。
  *
- * 正文放在 assets/guide.html，由 tools/build_guide.py 与 docs/GUIDE.md 一起生成——
- * App 里看到的、GitHub 上读到的永远是同一份内容，不会各说各话。
- * 页面本身是纯本地文件，不需要网络；正文里的 http 链接交由系统浏览器打开。
+ * 两个入口是两个独立页面（1.24.0 起）：使用教程读 assets/guide.html，常见问题读 assets/faq.html，
+ * 都由 tools/build_guide.py 与 docs/GUIDE.md 一起生成——侧边栏点哪一项，进来就是哪一份，
+ * 不再共用同一页靠锚点跳转。页面是纯本地文件，不需要网络；正文里的 http 链接交由系统浏览器打开。
  */
 public class GuideActivity extends Activity {
 
-    /** 打开时跳到哪一节（见 tools/build_guide.py 里的 SLUGS），为空则从头看。 */
+    /** 打开哪一页："guide"（默认）或 "faq"。 */
+    public static final String EXTRA_PAGE = "page";
+
+    /** 兼容旧调用：页内锚点（如 faq / errors），为空则从头看。 */
     public static final String EXTRA_SECTION = "section";
+
+    public static final String PAGE_GUIDE = "guide";
+    public static final String PAGE_FAQ = "faq";
+
+    private static String assetFor(String page) {
+        return PAGE_FAQ.equals(page) ? "file:///android_asset/faq.html"
+                : "file:///android_asset/guide.html";
+    }
+
+    private static String titleFor(String page) {
+        return PAGE_FAQ.equals(page) ? "常见问题" : "使用教程";
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,10 +85,21 @@ public class GuideActivity extends Activity {
                 return false;
             }
         });
-        // 侧边栏拆成「使用教程」「常见问题」两个入口，落在同一份文档的不同锚点：
-        // 内容同源，不用维护两套；链接里的 #faq 由 WebView 自己滚动定位
-        String section = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_SECTION);
-        String url = "file:///android_asset/guide.html";
+        // 侧边栏「使用教程」「常见问题」各自打开独立页面（guide.html / faq.html）；
+        // EXTRA_SECTION 只作为旧入口的兼容锚点保留
+        Intent it = getIntent();
+        String page = it == null ? null : it.getStringExtra(EXTRA_PAGE);
+        String section = it == null ? null : it.getStringExtra(EXTRA_SECTION);
+        if (page == null || page.trim().isEmpty()) {
+            // 旧调用若只给了 section=faq，也视为要常见问题页
+            page = "faq".equals(section == null ? "" : section.trim()) ? PAGE_FAQ : PAGE_GUIDE;
+            section = null;
+        }
+        android.widget.TextView title = findViewById(R.id.guide_title);
+        if (title != null) {
+            title.setText(titleFor(page));
+        }
+        String url = assetFor(page);
         if (section != null && !section.trim().isEmpty()) {
             url = url + "#" + section.trim();
         }

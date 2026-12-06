@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>常见问题 · PDG → PDF</title>
+<style>
+  :root { --ink:#0F172A; --body:#33415A; --muted:#7A879D; --accent:#2E63DC; --line:#E8EDF8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin:0; padding:16px 16px 40px;
+    background:#F7F9FE; color:var(--body);
+    font: 15px/1.75 -apple-system, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1.ph {
+    margin: 2px 0 14px; padding: 0 4px; font-size: 13px; font-weight: 600;
+    color: var(--muted); letter-spacing: .06em;
+  }
+  .card {
+    background:#FFFFFF; border:1px solid var(--line); border-radius:20px;
+    padding: 14px 16px 18px; margin: 0 0 12px;
+  }
+  h2 {
+    margin: 4px 0 10px; font-size: 16.5px; line-height:1.5; color: var(--ink);
+    padding-left: 10px; border-left: 3px solid var(--accent); font-weight: 700;
+  }
+  p { margin: 10px 0; }
+  ul, ol { margin: 10px 0; padding-left: 22px; }
+  li { margin: 6px 0; }
+  b { color: var(--ink); }
+  code {
+    background:#EEF2FB; color:#1F3A6E; border-radius:5px;
+    padding:1px 5px; font-size:13px;
+    font-family: "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  pre {
+    background:#0F172A; color:#DCE6FA; border-radius:12px;
+    padding:12px 14px; overflow-x:auto; font-size:12.5px; line-height:1.6;
+  }
+  pre code { background:none; color:inherit; padding:0; }
+  .tw { overflow-x:auto; margin:12px 0; -webkit-overflow-scrolling:touch; }
+  table { border-collapse: collapse; width:100%; min-width:520px; background:#fff;
+           border-radius:12px; overflow:hidden; font-size:13.5px; }
+  th, td { text-align:left; vertical-align:top; padding:9px 12px; border-bottom:1px solid var(--line); }
+  th { background:#F1F5FF; color:var(--ink); font-weight:600; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  details {
+    background:#fff; border:1px solid var(--line); border-radius:14px;
+    padding: 12px 14px; margin: 10px 0;
+  }
+  summary { cursor:pointer; color:var(--ink); font-weight:600; line-height:1.5; list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  summary:before { content:"▸"; color:var(--accent); margin-right:8px; }
+  details[open] summary:before { content:"▾"; }
+  .dbody { padding-top: 4px; }
+  a { color: var(--accent); text-decoration: none; }
+  .toc-card { padding: 12px 12px 10px; }
+  .toc-title { color:var(--muted); font-size:12.5px; margin:2px 4px 8px; letter-spacing:.04em; }
+  a.toc {
+    display:inline-block; margin:0 6px 8px 0; padding:7px 12px;
+    background:#F1F5FF; border-radius:999px; font-size:13px; color:#24406F;
+  }
+  .toc-card,.toc-title,a.toc{display:none}
+</style>
+</head>
+<body>
+<h1 class="ph">先看这里，八成问题已有答案</h1>
+<section class="card"><h2 id="faq">常见问题</h2>
+<p>按被问到的次数排序。这些都是「不是 bug，但第一次会当成 bug」的问题；如果你遇到的报错弹窗里有原文，先去「使用教程 → 错误信息对照表」逐字对一遍。</p>
+<details><summary>能转 DJVU / PDF / EPUB 吗？</summary><div class='dbody'><p>不能，本项目只做 PDG 入口。手上有 DJVU 的话用桌面端 <code>ddjvu</code> 更合适（<code>apt install djvulibre-bin</code>）。</p></div></details>
+<details><summary>为什么不支持 x86、32 位、iOS？</summary><div class='dbody'><p>解码器是 arm64 汇编级优化的 C 代码，多一个架构就多一份 <code>.so</code> 和一套测试。现在优先级是「把 arm64 做扎实」。</p></div></details>
+<details><summary>为什么是串行，不能几本一起转？</summary><div class='dbody'><p>实测过：每个线程独立开 Zip 句柄并行解压，反而从 0.88 s 掉到 1.45 s（偏移来回跳）。串行 + 共享句柄是目前最优，也最省内存。</p></div></details>
+<details><summary>能转扫描版以外的书吗？</summary><div class='dbody'><p>只处理扫描页。纯文字层的原始 PDF 不需要这个工具。</p></div></details>
+<details><summary>为什么以前会转出 <code>input.pdf</code>、<code>input-3.pdf</code>？</summary><div class='dbody'><p>老版本照抄压缩包名——包本身叫 <code>input.zip</code>，结果就是一排 <code>input.pdf</code>、<code>input-3.pdf</code>，一星期后完全认不出哪本是哪本。1.23.0 起改成三级取名：包名 → 包内目录名 → bookinfo 书名，全都没有才退回包名。</p><p>已经被转成 <code>input.pdf</code> 的旧文件不会自动改名，需要你手动改，或者删掉重转一遍。</p></div></details>
+<details><summary>不想要任何联网，怎么彻底关掉？</summary><div class='dbody'><p>设置 → 更新 → 把「启动时检查更新」关掉。关掉之后 App 一次网络请求都不发；也可以再在系统里禁掉本应用的移动数据 / Wi-Fi 权限，双保险。</p></div></details>
+<details><summary>升级会丢设置吗？</summary><div class='dbody'><p>同签名覆盖安装不会。换签名（比如以后转正式签名）需要卸载重装，设置会重置，建议先把书签密度、命名模板这些记一下。</p></div></details>
+<details><summary>侧边栏的红点是什么意思，必须更新吗？</summary><div class='dbody'><p>只是提醒。「检查更新」发现 GitHub 上有更新的版本时，版本号那行变蓝、左侧亮红点；<b>不强制更新</b>，点「以后再说」就关掉，转换功能与版本无关。</p></div></details>
+</section>
+<section class="card"><h2 id="s1">还得不到答案？</h2>
+<p>按这个顺序走，一般两分钟能定位：</p>
+<ol><li>先对文案：把弹窗或失败清单里的原句，拿去「使用教程 → 错误信息对照表」逐字比对，那里每条都写了真因与处置；</li><li>再导日志：侧边栏 →「导出转换日志」，里面有书名、页数、耗时、异常栈，<code>fail</code> 开头的几条最关键；</li><li>最后提 issue：附日志 + 手机型号 + Android 版本 + App 版本（侧边栏底部），能给脱敏样本包最好。</li></ol>
+<p>提交地址：https://github.com/52nfw/pdg2pdf-android/issues</p>
+</section>
+</body>
+</html>

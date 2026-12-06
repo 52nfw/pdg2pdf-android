@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>使用教程 · 常见问题</title>
+<title>使用教程 · PDG → PDF</title>
 <style>
   :root { --ink:#0F172A; --body:#33415A; --muted:#7A879D; --accent:#2E63DC; --line:#E8EDF8; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -12,6 +12,10 @@
     background:#F7F9FE; color:var(--body);
     font: 15px/1.75 -apple-system, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
     -webkit-text-size-adjust: 100%;
+  }
+  h1.ph {
+    margin: 2px 0 14px; padding: 0 4px; font-size: 13px; font-weight: 600;
+    color: var(--muted); letter-spacing: .06em;
   }
   .card {
     background:#FFFFFF; border:1px solid var(--line); border-radius:20px;
@@ -60,7 +64,8 @@
 </style>
 </head>
 <body>
-<section class="card toc-card"><div class="toc-title">目录</div><a class="toc" href="#s0">一分钟上手</a><a class="toc" href="#s1">支持的输入</a><a class="toc" href="#password">密码是怎么试出来的</a><a class="toc" href="#s3">输出在哪、文件叫什么</a><a class="toc" href="#s4">书签是怎么来的</a><a class="toc" href="#s5">批量转换与后台运行</a><a class="toc" href="#s6">设置项逐条说明</a><a class="toc" href="#pitfalls">避坑清单</a><a class="toc" href="#errors">错误信息对照表</a><a class="toc" href="#s9">速度与体积</a><a class="toc" href="#update">更新与版本</a><a class="toc" href="#s11">隐私</a><a class="toc" href="#faq">常见问题</a><a class="toc" href="#s13">出问题怎么反馈</a></section>
+<h1 class="ph">从选包到出 PDF，一共三步</h1>
+<section class="card toc-card"><div class="toc-title">目录</div><a class="toc" href="#s0">一分钟上手</a><a class="toc" href="#s1">支持的输入</a><a class="toc" href="#password">密码是怎么试出来的</a><a class="toc" href="#s3">输出在哪、文件叫什么</a><a class="toc" href="#s4">书签是怎么来的</a><a class="toc" href="#s5">批量转换与后台运行</a><a class="toc" href="#s6">设置项逐条说明</a><a class="toc" href="#pitfalls">避坑清单</a><a class="toc" href="#errors">错误信息对照表</a><a class="toc" href="#s9">速度与体积</a><a class="toc" href="#update">更新与版本</a><a class="toc" href="#s11">隐私</a><a class="toc" href="#s12">出问题怎么反馈</a></section>
 <section class="card"><h2 id="s0">一分钟上手</h2>
 <p>装好之后只有三步：<b>选书 → 等它转 → 打开 PDF</b>。没有账号，没有登录，没有上传。</p>
 <ol><li>点中间的「选择压缩包」或「选择文件夹」，在系统文件选择器里选你要转的书；</li><li>看着进度条走完（287 页的书在手机上大约 1～3 秒，几百页的合集也是几十秒级）；</li><li>完成后弹窗点「打开 PDF」，或者去 <code>下载/PDG2PDF</code> 里找。</li></ol>
@@ -133,16 +138,7 @@ J建设美丽中国！2035实现民族复兴y</code></pre><p>你自己的表是<
 <section class="card"><h2 id="s11">隐私</h2>
 <ul><li><b>转换链路 100% 本地、100% 离线</b>：解包、试密码、解码、拼 PDF 全在手机上，断网、飞行模式一样用；</li><li><b>唯一会联网的是「检查更新」</b>：启动时问一次 GitHub Releases（可在设置里关掉），只取版本号，不上传任何东西；早于 1.23.0 的版本没有申请 <code>INTERNET</code> 权限，1.23.0 起才有，也只用于这一件事；</li><li>不看你的相册、不读通讯录，只访问你在选择器里点的那一个文件/目录；</li><li>转换日志只写在本机 <code>getFilesDir()</code>，只有你点「导出」才会写到导出目录；</li><li>密码只在内存里比对，不落盘、不联网。</li></ul>
 </section>
-<section class="card"><h2 id="faq">常见问题</h2>
-<details><summary>能转 DJVU / PDF / EPUB 吗？</summary><div class='dbody'><p>不能，本项目只做 PDG 入口。手上有 DJVU 的话用桌面端 <code>ddjvu</code> 更合适（<code>apt install djvulibre-bin</code>）。</p></div></details>
-<details><summary>为什么不支持 x86、32 位、iOS？</summary><div class='dbody'><p>解码器是 arm64 汇编级优化的 C 代码，多一个架构就多一份 <code>.so</code> 和一套测试。现在优先级是「把 arm64 做扎实」。</p></div></details>
-<details><summary>为什么是串行，不能几本一起转？</summary><div class='dbody'><p>实测过：每个线程独立开 Zip 句柄并行解压，反而从 0.88 s 掉到 1.45 s（偏移来回跳）。串行 + 共享句柄是目前最优，也最省内存。</p></div></details>
-<details><summary>能转扫描版以外的书吗？</summary><div class='dbody'><p>只处理扫描页。纯文字层的原始 PDF 不需要这个工具。</p></div></details>
-<details><summary>为什么以前会转出 <code>input.pdf</code>、<code>input-3.pdf</code>？</summary><div class='dbody'><p>老版本照抄压缩包名——包本身叫 <code>input.zip</code>，结果就是一排 <code>input.pdf</code>、<code>input-3.pdf</code>，一星期后完全认不出哪本是哪本。1.23.0 起改成三级取名：包名 → 包内目录名 → bookinfo 书名，全都没有才退回包名。</p><p>已经被转成 <code>input.pdf</code> 的旧文件不会自动改名，需要你手动改，或者删掉重转一遍。</p></div></details>
-<details><summary>不想要任何联网，怎么彻底关掉？</summary><div class='dbody'><p>设置 → 更新 → 把「启动时检查更新」关掉。关掉之后 App 一次网络请求都不发；也可以再在系统里禁掉本应用的移动数据 / Wi-Fi 权限，双保险。</p></div></details>
-<details><summary>升级会丢设置吗？</summary><div class='dbody'><p>同签名覆盖安装不会。换签名（比如以后转正式签名）需要卸载重装，设置会重置，建议先把书签密度、命名模板这些记一下。</p></div></details>
-</section>
-<section class="card"><h2 id="s13">出问题怎么反馈</h2>
+<section class="card"><h2 id="s12">出问题怎么反馈</h2>
 <ol><li>侧边栏 →「导出转换日志」，选一个目录导出 jsonl；</li><li>把最后几条（含 <code>fail</code> 的那几条）连同书名一起发出来；</li><li>如果能给样本包最好：脱敏后的小包（哪怕只有几页）比截图有用一百倍；</li><li>附上手机型号、Android 版本、App 版本（侧边栏底部有版本号）。</li></ol>
 <p>提交地址：https://github.com/52nfw/pdg2pdf-android/issues</p>
 </section>

@@ -29,9 +29,10 @@
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:id="@+id/guide_title"
             android:layout_marginLeft="8dp"
             android:layout_weight="1"
-            android:text="使用教程 · 常见问题"
+            android:text="使用教程"
             android:textColor="#1B2431"
             android:textSize="22sp"
             android:textStyle="bold" />

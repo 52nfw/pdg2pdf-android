@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""生成用户手册：一份内容，两个出口。
+"""生成用户手册：一份内容源，三个出口。
 
     python3 tools/build_guide.py
-        -> app/src/main/assets/guide.html   （App 内「使用教程 · 常见问题」页，WebView 读取）
-        -> ../docs/GUIDE.md                 （GitHub 上的同款文档）
+        -> app/src/main/assets/guide.html   （App 内「使用教程」页，WebView 读取）
+        -> app/src/main/assets/faq.html     （App 内「常见问题」页，独立页面，不与教程共用）
+        -> ../docs/GUIDE.md                 （GitHub 上的完整文档 = 教程 + 常见问题）
 
-内容写在 CONTENT 里，HTML 与 Markdown 由同一个渲染器派生，避免两边说辞不一致。
+1.24.0 起 App 里是两个页面：侧边栏「使用教程」加载 guide.html，「常见问题」加载 faq.html。
+两份 HTML 各自有标题与目录，互不包含；内容仍然只写在这一个脚本里，改一处三处同步。
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HTML_OUT = ROOT / "app/src/main/assets/guide.html"
+FAQ_OUT = ROOT / "app/src/main/assets/faq.html"
 MD_OUT = ROOT.parent / "docs/GUIDE.md"
 
 # ---------------------------------------------------------------- 内容
@@ -213,7 +216,22 @@ CONTENT = [
         "密码只在内存里比对，不落盘、不联网。",
     ]),
 
+    ("h2", "出问题怎么反馈"),
+    ("ol", [
+        "侧边栏 →「导出转换日志」，选一个目录导出 jsonl；",
+        "把最后几条（含 `fail` 的那几条）连同书名一起发出来；",
+        "如果能给样本包最好：脱敏后的小包（哪怕只有几页）比截图有用一百倍；",
+        "附上手机型号、Android 版本、App 版本（侧边栏底部有版本号）。",
+    ]),
+    ("p", "提交地址：https://github.com/52nfw/pdg2pdf-android/issues"),
+]
+
+
+# App 里「常见问题」是独立的一页（assets/faq.html），内容只写在这里：
+FAQ_CONTENT = [
     ("h2", "常见问题"),
+    ("p", "按被问到的次数排序。这些都是「不是 bug，但第一次会当成 bug」的问题；如果你遇到的报错弹窗里有原文，先去「使用教程 → 错误信息对照表」逐字对一遍。"),
+
     ("details", ("能转 DJVU / PDF / EPUB 吗？", [
         ("p", "不能，本项目只做 PDG 入口。手上有 DJVU 的话用桌面端 `ddjvu` 更合适（`apt install djvulibre-bin`）。"),
     ])),
@@ -236,13 +254,16 @@ CONTENT = [
     ("details", ("升级会丢设置吗？", [
         ("p", "同签名覆盖安装不会。换签名（比如以后转正式签名）需要卸载重装，设置会重置，建议先把书签密度、命名模板这些记一下。"),
     ])),
+    ("details", ("侧边栏的红点是什么意思，必须更新吗？", [
+        ("p", "只是提醒。「检查更新」发现 GitHub 上有更新的版本时，版本号那行变蓝、左侧亮红点；**不强制更新**，点「以后再说」就关掉，转换功能与版本无关。"),
+    ])),
 
-    ("h2", "出问题怎么反馈"),
+    ("h2", "还得不到答案？"),
+    ("p", "按这个顺序走，一般两分钟能定位："),
     ("ol", [
-        "侧边栏 →「导出转换日志」，选一个目录导出 jsonl；",
-        "把最后几条（含 `fail` 的那几条）连同书名一起发出来；",
-        "如果能给样本包最好：脱敏后的小包（哪怕只有几页）比截图有用一百倍；",
-        "附上手机型号、Android 版本、App 版本（侧边栏底部有版本号）。",
+        "先对文案：把弹窗或失败清单里的原句，拿去「使用教程 → 错误信息对照表」逐字比对，那里每条都写了真因与处置；",
+        "再导日志：侧边栏 →「导出转换日志」，里面有书名、页数、耗时、异常栈，`fail` 开头的几条最关键；",
+        "最后提 issue：附日志 + 手机型号 + Android 版本 + App 版本（侧边栏底部），能给脱敏样本包最好。",
     ]),
     ("p", "提交地址：https://github.com/52nfw/pdg2pdf-android/issues"),
 ]
@@ -274,11 +295,15 @@ SLUGS = {
 }
 
 
-def render_html() -> str:
-    # 每个 h2 连同它下面的内容包成一张白卡片，跟 App 设置页的卡片语言保持一致
+def render_html(sections, doc_title: str, page_title: str, show_toc: bool = True) -> str:
+    """把一段内容渲染成一张独立页面。
+
+    sections 是 (kind, payload) 序列；doc_title 进 <title>，page_title 是页头大标题。
+    每个 h2 连同它下面的内容包成一张白卡片，跟 App 设置页的卡片语言保持一致。
+    """
     out: list[str] = []
     toc: list[tuple[str, str]] = []
-    for kind, payload in CONTENT:
+    for kind, payload in sections:
         if kind == "h2":
             anchor = SLUGS.get(payload, "s%d" % len(toc))
             toc.append((anchor, payload))
@@ -316,15 +341,18 @@ def render_html() -> str:
 
     if out:
         out.append("</section>")
-    links = "".join(f'<a class="toc" href="#{a}">{html.escape(t)}</a>' for a, t in toc)
-    out.insert(0, f'<section class="card toc-card"><div class="toc-title">目录</div>{links}</section>')
+    if show_toc and len(toc) > 1:
+        links = "".join(f'<a class="toc" href="#{a}">{html.escape(t)}</a>' for a, t in toc)
+        out.insert(0, f'<section class="card toc-card"><div class="toc-title">目录</div>{links}</section>')
     body = "\n".join(out)
+    toc_css = "" if (show_toc and len(toc) > 1) else "  .toc-card,.toc-title,a.toc{display:none}\n"
+    page_head = f'<h1 class="ph">{html.escape(page_title)}</h1>'
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>使用教程 · 常见问题</title>
+<title>{html.escape(doc_title)}</title>
 <style>
   :root {{ --ink:#0F172A; --body:#33415A; --muted:#7A879D; --accent:#2E63DC; --line:#E8EDF8; }}
   * {{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }}
@@ -333,6 +361,10 @@ def render_html() -> str:
     background:#F7F9FE; color:var(--body);
     font: 15px/1.75 -apple-system, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
     -webkit-text-size-adjust: 100%;
+  }}
+  h1.ph {{
+    margin: 2px 0 14px; padding: 0 4px; font-size: 13px; font-weight: 600;
+    color: var(--muted); letter-spacing: .06em;
   }}
   .card {{
     background:#FFFFFF; border:1px solid var(--line); border-radius:20px;
@@ -378,9 +410,10 @@ def render_html() -> str:
     display:inline-block; margin:0 6px 8px 0; padding:7px 12px;
     background:#F1F5FF; border-radius:999px; font-size:13px; color:#24406F;
   }}
-</style>
+{toc_css}</style>
 </head>
 <body>
+{page_head}
 {body}
 </body>
 </html>
@@ -391,11 +424,19 @@ def render_md() -> str:
     out: list[str] = [
         "# 使用教程 · 常见问题",
         "",
-        "> 这份文档与 App 里侧边栏的「使用教程 · 常见问题」是同一份内容，由 "
-        "`pdg2pdf-android/tools/build_guide.py` 生成，改内容请改脚本再跑一次。",
+        "> App 里这是两个页面（侧边栏「使用教程」/「常见问题」），这里合成一份完整文档，方便在 GitHub 上顺序读。"
+        "内容由 `pdg2pdf-android/tools/build_guide.py` 一次生成（`assets/guide.html`、`assets/faq.html`、本文件），改内容请改脚本再跑一次。",
         "",
     ]
-    for kind, payload in CONTENT:
+    out += _md_sections(CONTENT)
+    out += ["---", ""]
+    out += _md_sections(FAQ_CONTENT)
+    return "\n".join(out)
+
+
+def _md_sections(sections) -> list[str]:
+    out: list[str] = []
+    for kind, payload in sections:
         if kind == "h2":
             out += ["", f"## {payload}", ""]
         elif kind == "p":
@@ -424,16 +465,23 @@ def render_md() -> str:
                 elif bkind == "code":
                     out += ["```", bpayload, "```", ""]
             out += ["</details>", ""]
-    return "\n".join(out)
+    return out
 
 
 def main() -> None:
     HTML_OUT.parent.mkdir(parents=True, exist_ok=True)
-    HTML_OUT.write_text(render_html(), encoding="utf-8")
+
+    guide = render_html(CONTENT, "使用教程 · PDG → PDF", "从选包到出 PDF，一共三步", show_toc=True)
+    faq = render_html(FAQ_CONTENT, "常见问题 · PDG → PDF", "先看这里，八成问题已有答案", show_toc=False)
+    HTML_OUT.write_text(guide, encoding="utf-8")
+    FAQ_OUT.write_text(faq, encoding="utf-8")
+
     md = render_md()
     MD_OUT.parent.mkdir(parents=True, exist_ok=True)
     MD_OUT.write_text(md, encoding="utf-8")
-    print("html", HTML_OUT, len(HTML_OUT.read_text(encoding="utf-8")), "chars")
+
+    print("html", HTML_OUT, len(guide), "chars")
+    print("faq ", FAQ_OUT, len(faq), "chars")
     print("md  ", MD_OUT, len(md), "chars")
 
 

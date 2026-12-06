@@ -1160,12 +1160,13 @@ public class MainActivity extends Activity {
         });
         dialog.findViewById(R.id.menu_guide).setOnClickListener(v -> {
             dialog.dismiss();
-            startActivity(new Intent(this, GuideActivity.class));
+            startActivity(new Intent(this, GuideActivity.class)
+                    .putExtra(GuideActivity.EXTRA_PAGE, GuideActivity.PAGE_GUIDE));
         });
         dialog.findViewById(R.id.menu_faq).setOnClickListener(v -> {
             dialog.dismiss();
             startActivity(new Intent(this, GuideActivity.class)
-                    .putExtra(GuideActivity.EXTRA_SECTION, "faq"));
+                    .putExtra(GuideActivity.EXTRA_PAGE, GuideActivity.PAGE_FAQ));
         });
         dialog.findViewById(R.id.menu_update).setOnClickListener(v -> {
             dialog.dismiss();
