@@ -14,6 +14,8 @@
 
 [**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
 
+<sub>思路由人提出，代码主要由 AI 在人的审阅与真机实测下完成 —— 若你在意这一点，请先读[这一节](#这个项目是-ai-写的但想法是人出的)。</sub>
+
 </div>
 
 ---
@@ -177,6 +179,18 @@ cd pdg2pdf-android/pdg2pdf-android
 
 有想做的，去 [Issues](https://github.com/52nfw/pdg2pdf-android/issues) 提，别憋着。
 
+## 这个项目是 AI 写的，但想法是人出的
+
+先把话说在前面，省得你读到一半才发现不合口味。
+
+**想法是人出的。** 要解决什么问题、读秀的包到底长什么样、无损优先还是省体积优先、密码该怎么找、界面上该有几颗按钮、哪句报错值得说人话——这些判断来自一个天天用这工具的人，是在几十本真书、几百次失败里磨出来的，不是让模型自由发挥。
+
+**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 76 条引擎测试和 29 条 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
+
+**所以：** 如果你的组织、项目或个人原则不接受 AI 参与创作，这个工具就不适合你。不用勉强，桌面端的 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 很好用，自己重写一个也很好。我们不会为了讨好谁而谎称"纯手工打磨"。
+
+如果你只关心它能不能把你的书稳稳当当转成 PDF，那就够了。
+
 ## 参与贡献
 
 欢迎 issue、PR、样本包（脱敏后的失败样本最有价值）。请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交代码请附带能复现问题的测试——这个项目的规矩是"没测试的修复不算修复"。
@@ -197,6 +211,8 @@ Chaoxing / Duxiu ("读秀") exports scanned books as `PDG` page files, readable 
 Build: JDK 25 + Android SDK 36 + NDK 28.2, `./gradlew assembleDebug` inside `pdg2pdf-android/`. Details in [docs/BUILD.md](docs/BUILD.md).
 
 License: MIT for original code. Upstream notices in [NOTICE](NOTICE). This project converts files you already have; it does not distribute or provide any book content.
+
+One thing worth saying up front: **the ideas are human, most of the code was written by AI** under human direction, review and real-device testing. If AI involvement disqualifies a project for you, that is a fair position — just don't force yourself to use it.
 
 </details>
 
