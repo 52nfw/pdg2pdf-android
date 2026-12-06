@@ -64,6 +64,29 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/menu_guide"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="使用教程"
+                android:src="@drawable/ic_guide" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="14dp"
+                android:text="使用教程 · 常见问题"
+                android:textColor="#1B2431"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/menu_about"
             android:layout_width="match_parent"
             android:layout_height="52dp"

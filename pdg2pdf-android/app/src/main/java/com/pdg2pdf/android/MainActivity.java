@@ -1094,6 +1094,10 @@ public class MainActivity extends Activity {
             dialog.dismiss();
             startActivity(new Intent(this, SettingsActivity.class));
         });
+        dialog.findViewById(R.id.menu_guide).setOnClickListener(v -> {
+            dialog.dismiss();
+            startActivity(new Intent(this, GuideActivity.class));
+        });
         dialog.findViewById(R.id.menu_about).setOnClickListener(v -> {
             dialog.dismiss();
             startActivity(new Intent(this, AboutActivity.class));

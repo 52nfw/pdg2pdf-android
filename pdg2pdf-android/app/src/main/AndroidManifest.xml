@@ -31,6 +31,12 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
         <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:label="使用教程"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <activity
             android:name=".AboutActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

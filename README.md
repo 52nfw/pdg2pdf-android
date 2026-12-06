@@ -12,7 +12,7 @@
 [![Tests](docs/badges/tests.svg)](docs/TESTING.md)
 [![Release](docs/badges/release.svg)](https://github.com/52nfw/pdg2pdf-android/releases/latest)
 
-[**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
+[**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [完整手册](docs/GUIDE.md) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
 
 <sub>思路由人提出，代码主要由 AI 在人的审阅与真机实测下完成 —— 若你在意这一点，请先读[这一节](#这个项目是-ai-写的但想法是人出的)。</sub>
 
@@ -89,6 +89,27 @@ native/pdg57f10/         C 解码器，arm64 预编译，构建时打进 jniLibs
 
 为什么解码要下沉到 C：PDG 的位平面变换在 Python 里逐块处理太慢，丢给原生库后 287 页从"能跑"变成"2 秒级"。Python 侧只负责解包、判类型、拼 PDF，失败才回退纯 Python 路径。
 
+## 使用手册（App 内同源）
+
+App 侧边栏有一项 **使用教程 · 常见问题**，点进去是同内容的离线页面；仓库里这份 [docs/GUIDE.md](docs/GUIDE.md) 与它是**同一个源文件**渲染出来的（`pdg2pdf-android/tools/build_guide.py` 同时生成 `assets/guide.html` 与 `docs/GUIDE.md`），所以不会出现"App 里说一套、GitHub 上写另一套"。
+
+手册一共 13 节，重点在你自己会踩的地方：
+
+| 节 | 你会在这里找到 |
+|---|---|
+| 一分钟上手 | 三步走完，含"第一次安装被拦"的处理 |
+| 支持的输入 | 四种喂法、超星命名族排序规则（`cov001` → `!00001` → `fow` → 正文 → `bak/leg/dir` → `bac001`） |
+| 密码是怎么试出来的 | 六步尝试顺序、ZipCrypto 与 AES 各自怎么判对错、自定义密码表格式 |
+| 输出与命名 | 两种命名模式、8 个模板变量、纯数字包名的特殊处理 |
+| 书签是怎么来的 | `bookcontents.dat` 解析规则、包内无目录时的兜底、判错会怎样 |
+| 批量转换与后台 | 为什么是串行、前台服务 + 唤醒锁 + 线程优先级三件套 |
+| 设置项逐条说明 | 每个开关到底改了什么 |
+| 避坑清单 | **19 条**，从"别在网盘里直接转"到"包名是纯数字会被改名" |
+| 错误信息对照表 | **16 行**，左边是弹窗原文，右边是真因与处置（文案逐字从源码抄出） |
+| 速度与体积 | 实测数字，以及"PDF 比包大是正常的"为什么 |
+| 隐私 | 到底有没有联网 |
+| 常见问题 | 5 条高频问答 |
+| 出问题怎么反馈 | 需要带什么信息才能定位 |
 ## 快速开始
 
 1. 到 [Releases](https://github.com/52nfw/pdg2pdf-android/releases/latest) 下载 `PDG2PDF-vX.Y.Z-arm64-debug.apk`
