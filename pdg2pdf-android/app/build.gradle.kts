@@ -11,8 +11,8 @@ android {
         applicationId = "com.pdg2pdf.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = 36
-        versionName = "1.24.0"
+        versionCode = 37
+        versionName = "1.25.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

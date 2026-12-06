@@ -31,18 +31,21 @@ public final class UpdateChecker {
         public final String latest;
         public final String url;
         public final String notes;
+        public final String published;
         public final String error;
 
-        Info(boolean newer, String latest, String url, String notes, String error) {
+        Info(boolean newer, String latest, String url, String notes, String published,
+             String error) {
             this.newer = newer;
             this.latest = latest;
             this.url = url;
             this.notes = notes;
+            this.published = published;
             this.error = error;
         }
 
         static Info failed(String message) {
-            return new Info(false, "", "", "", message);
+            return new Info(false, "", "", "", "", message);
         }
     }
 
@@ -83,12 +86,16 @@ public final class UpdateChecker {
                     String tag = json.optString("tag_name", "").trim();
                     String url = json.optString("html_url", "").trim();
                     String notes = json.optString("body", "");
+                    String published = json.optString("published_at", "");
+                    if (published.length() >= 10) {
+                        published = published.substring(0, 10);   // 2026-12-07T01:32:28Z
+                    }
                     String latest = normalize(tag);
                     if (latest.isEmpty()) {
                         result = Info.failed("没读到版本号（tag 为空）");
                     } else {
                         result = new Info(compare(latest, normalize(currentVersion)) > 0,
-                                "v" + latest, url, notes, null);
+                                "v" + latest, url, notes, published, null);
                     }
                 }
             } catch (Exception error) {

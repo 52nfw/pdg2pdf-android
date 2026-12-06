@@ -40,6 +40,12 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
         <activity
+            android:name=".ChangelogActivity"
+            android:exported="false"
+            android:label="新版本日志"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <activity
             android:name=".AboutActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

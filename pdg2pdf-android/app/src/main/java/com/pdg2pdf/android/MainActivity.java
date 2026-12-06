@@ -207,32 +207,17 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void manualCheckUpdate() {
-        android.widget.Toast.makeText(this, "正在检查…", android.widget.Toast.LENGTH_SHORT).show();
-        UpdateChecker.check(currentVersionName(), info -> {
-            if (info.error != null) {
-                showSheet("检查更新失败", "没能连上 GitHub：" + info.error
-                                + "\n\n不影响使用，转换功能完全离线。",
-                        "知道了", null, null, null, false, null, null);
-                return;
-            }
-            if (info.newer) {
-                pendingUpdate = info;
-                showUpdateSheet(info);
-            } else {
-                showSheet("已是最新版本", "当前 v" + currentVersionName() + "，GitHub 上没有更新的版本。",
-                        "知道了", null, null, null, false, null, null);
-            }
-        });
-    }
-
-    private void showUpdateSheet(UpdateChecker.Info info) {
-        showSheet("发现新版本 " + info.latest,
-                "当前 v" + currentVersionName() + "，最新 " + info.latest + "。\n\n"
-                        + "不强制更新：现在不装也照常使用，侧边栏那条红点会留着提醒你。\n"
-                        + "更新会覆盖安装，设置和已转好的 PDF 都不受影响。",
-                "去下载", () -> openUrl(this, info.url.isEmpty() ? RELEASES_URL : info.url),
-                "以后再说", null, false, null, null);
+    /** 打开「新版本日志」；启动时查到的更新信息一并带过去，页面顶部会插一张可更新卡片。 */
+    private void openChangelog() {
+        Intent it = new Intent(this, ChangelogActivity.class);
+        if (pendingUpdate != null) {
+            it.putExtra(ChangelogActivity.EXTRA_NEWER, true)
+                    .putExtra(ChangelogActivity.EXTRA_LATEST, pendingUpdate.latest)
+                    .putExtra(ChangelogActivity.EXTRA_NOTES, pendingUpdate.notes)
+                    .putExtra(ChangelogActivity.EXTRA_URL, pendingUpdate.url)
+                    .putExtra(ChangelogActivity.EXTRA_PUBLISHED, pendingUpdate.published);
+        }
+        startActivity(it);
     }
 
     /** targetSdk 35+ 会强制 edge-to-edge，内容会画到状态栏下面；这里按系统栏高度补 padding。 */
@@ -1140,13 +1125,13 @@ public class MainActivity extends Activity {
         if (version != null) {
             String hint = pendingUpdate == null
                     ? "v" + currentVersionName() + " · 作者 小小随风"
-                    : "v" + currentVersionName() + " · 有新版本 " + pendingUpdate.latest + "，点这里";
+                    : "v" + currentVersionName() + " · 有新版本 " + pendingUpdate.latest + "，看日志";
             version.setText(hint);
             if (pendingUpdate != null) {
                 version.setTextColor(0xFF2E63DC);
                 version.setOnClickListener(v -> {
                     dialog.dismiss();
-                    showUpdateSheet(pendingUpdate);
+                    openChangelog();
                 });
             }
         }
@@ -1170,11 +1155,7 @@ public class MainActivity extends Activity {
         });
         dialog.findViewById(R.id.menu_update).setOnClickListener(v -> {
             dialog.dismiss();
-            if (pendingUpdate != null) {
-                showUpdateSheet(pendingUpdate);
-            } else {
-                manualCheckUpdate();
-            }
+            openChangelog();
         });
         dialog.findViewById(R.id.menu_about).setOnClickListener(v -> {
             dialog.dismiss();
