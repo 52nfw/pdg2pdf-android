@@ -2,7 +2,7 @@
 
 这个项目的规矩：**没有测试的修复不算修复**。三类测试各管一段，都能在普通开发机上跑，不需要真机。
 
-## 1. Python 引擎（48 个用例）
+## 1. Python 引擎（76 个用例）
 
 ```bash
 cd pdg2pdf
@@ -29,21 +29,26 @@ sudo apt-get install -y djvulibre-bin
 PDG57F10_LIB=$PWD/../pdg57f10/libpdg57f10.so python3 -m pytest -q tests
 ```
 
-## 2. Java 纯逻辑（host JVM，8 / 13 / 5）
+## 2. Java 纯逻辑（host JVM，27 / 11 / 13 / 5）
 
 这些类不依赖 Android SDK，可以直接 `javac` 编、`java` 跑：
 
 ```bash
 javac -d /tmp/t \
-  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/{NameRules,ScanGuard,DocumentIds}.java \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/{NameRules,VersionTag,ScanGuard,DocumentIds}.java \
   pdg2pdf-android/tools/*.java
 
-java -cp /tmp/t NameRulesTest      # 8 项：模板变量、非法字符、空书名
+java -cp /tmp/t NameRulesTest      # 27 项：三级取名、无信息量包名判定、扩展名/副本序号剥离、模板变量、非法字符、空书名
+java -cp /tmp/t VersionTagTest     # 11 项：v1.2.0 / v1.10.0 逐段比较、前缀与脏后缀归一化、非版本串拒绝
 java -cp /tmp/t ScanGuardTest      # 13 项：深度 25/26、重复目录、预算边界
-java -cp /tmp/t DocumentIdsTest    # 5 项：两段/四段 URI 的 id 解析
+java -cp /tmp/t DocumentIdsTest    #  5 项：两段/四段 URI 的 id 解析
 ```
 
 `DocumentIdsTest` 里有一条**故意复现 bug** 的用例：四段 URI `content://auth/tree/<rootId>/document/<childId>`，期望拿到 `child001` 而不是 `rootId`。旧实现用 `DocumentsContract.isTreeUri()` 判断，对四段也返回 true，于是递归永远只扫第一层——这个 bug 在真机上表现为"开了递归开关却扫不出子目录"。
+
+`NameRulesTest` 覆盖的是真实踩过的坑：下载器给的 `input.zip`、`input-3.zip`、`input (2).zip`、`新建文件夹`、`download`、`未命名`、纯数字 SS 号，以及"包名无意义 + 包内只有一个顶层目录 + 有 bookinfo 书名"的三级回落链；最后一级是**原样退回包名**，不允许自己编号。
+
+`VersionTagTest` 只做一件事：把 `v1.2.0` 和 `v1.10.0` 比出正确结果。字符串比较会把 1.10.0 判成更旧，更新提示就永远不弹——这类错误上线后很难发现，所以放在纯 JVM 里锁死。
 
 ## 3. 手工回归清单
 
@@ -54,6 +59,9 @@ java -cp /tmp/t DocumentIdsTest    # 5 项：两段/四段 URI 的 id 解析
 - [ ] 文件夹 + 开递归 → 扫到子目录里的包
 - [ ] 批量 3 个包 → 切后台，回来仍在跑
 - [ ] 整包全 `0xFF` 的壳包 → 报错文案是"纯空白数据"，不是 `unrecognized`
+- [ ] 包名叫 `input.zip` 的样本 → 输出文件名不是 `input.pdf`
+- [ ] 侧边栏「使用教程」「常见问题」→ 各自直达对应章节，不串页
+- [ ] 有新版时侧边栏亮红点；关掉「启动时检查更新」后不再发请求
 - [ ] 侧边栏 / 关于页的 GitHub 入口 → 都能打开仓库
 - [ ] 版权行居中、点击无跳转
 

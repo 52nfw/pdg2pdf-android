@@ -12,7 +12,7 @@
 [![Tests](docs/badges/tests.svg)](docs/TESTING.md)
 [![Release](docs/badges/release.svg)](https://github.com/52nfw/pdg2pdf-android/releases/latest)
 
-[**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [完整手册](docs/GUIDE.md) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
+[**⬇ 下载 APK**](https://github.com/52nfw/pdg2pdf-android/releases/latest) · [完整手册](docs/GUIDE.md) · [更新日志](CHANGELOG.md) · [快速开始](#快速开始) · [常见问题](#常见问题) · [自己编译](docs/BUILD.md)
 
 <sub>思路由人提出，代码主要由 AI 在人的审阅与真机实测下完成 —— 若你在意这一点，请先读[这一节](#这个项目是-ai-写的但想法是人出的)。</sub>
 
@@ -38,6 +38,7 @@
 - **无损优先**。单色扫描页本来就是 1-bit 位图，直接按 CCITT G4 / Flate 塞进 PDF；彩色页把原 JPEG 流原样搬进去。不二次编码 = 字不糊、体积不膨胀。
 - **密码不是玄学**。内置 61,366 条读秀密码，按实际命中频率排序；ZipCrypto 与 WinZip AES-128/192/256 都支持，AES 走 PBKDF2-SHA1 校验，密码对不对一试便知。
 - **转换不联网**。没有账号、没有上传、没有统计，断网、飞行模式一样转。1.23.0 起多了一个「检查更新」，只在启动时问一次 GitHub 版本号，设置里可关；关掉后 App 一个请求都不发。
+- **文件名不会退化成 `input.pdf`**。包名是下载器自动起的那种（`input`、`download`、`新建文件夹`、纯数字 SS 号）时，会去包里找真书名；找不到就老实退回包名，不自己编。
 - **说人话的错误**。整包都是 0xFF 的「壳包」会直接告诉你"这个包没有正文"，而不是刷 383 行 `Skipped unrecognized file`。
 
 > 和桌面版 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 的关系：本项目起源于它，Python 引擎在它的骨架上改写，Android 端是全新的（Chaquopy 桥 + 原生解码器 + Java UI）。两者不是替代关系，是"同一套思路的两个壳"。
@@ -49,13 +50,14 @@
 | 三种输入 | 压缩包 / 文件夹（可选递归 25 层）/ 单页 |
 | 密码 | 内置 61,366 条，自动尝试；支持自定义密码表；「快速模式」只试前 1,285 条高频密码 |
 | 页面类型 | 57F10、00H、02H 双色页；10H、6xH 等彩色页；TIFF 兜底（G4 零重编码、LZW/PackBits 解码） |
-| 元数据 | 书名 / 作者 / 出版社 / 出版日期 / ISBN / SS 号 / 中图分类，来自 `meta.xml` |
+| 元数据 | 书名 / 作者 / 出版社 / 出版日期 / ISBN / SS 号 / 中图分类，来自 `bookinfo.dat` 或 `meta.xml` |
 | 书签 | 优先读 `bookcontents.dat`（十进制页码 + 层级码）；包内没有目录时按页兜底生成「第 N 页」，首末页命名封面 / 封底 |
 | 排版 | 全书统一页宽，等比缩放，不裁字 |
 | 批量 | 多包串行；失败清单（书名 + 原因）；转换日志（最近 30 条，可导出 jsonl） |
 | 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`（6 小时）+ 转换线程提到前台优先级；可选忽略电池优化，息屏不降速 |
-| 命名 | 沿用压缩包名（包名是纯数字 SS 号时改用包内顶层目录名）/ 自定义模板（见下表） |
-| 界面 | 左边缘滑入侧边栏（设置 / 使用教程 / 常见问题 / 检查更新 / 导出日志 / 开源地址 / 关于）；设置项即时保存（手势返回也不丢） |
+| 命名 | 三级取名：包名 → 包内唯一顶层目录名 → bookinfo 书名 → 包名兜底；另有自定义模板（见下表） |
+| 界面 | 左边缘滑入侧边栏（设置 / 使用教程 / 常见问题 / 检查更新 ｜ 导出日志 / 开源地址 / 关于）；设置项即时保存（手势返回也不丢） |
+| 内置文档 | 侧边栏「使用教程」「常见问题」是两个独立入口，内容与仓库 `docs/GUIDE.md` 同源 |
 | 更新 | 启动时静默问一次 GitHub Releases，有新版本在侧边栏亮红点，**不强制更新** |
 
 命名模板可用字段：`{title}` `{author}` `{publisher}` `{pubdate}` `{isbn}` `{ssid}` `{pages}` `{clc}`（默认模板 `{title}_{author}`，不带页数尾巴）
@@ -92,7 +94,7 @@ native/pdg57f10/         C 解码器，arm64 预编译，构建时打进 jniLibs
 
 ## 使用手册（App 内同源）
 
-App 侧边栏有一项 **使用教程 · 常见问题**，点进去是同内容的离线页面；仓库里这份 [docs/GUIDE.md](docs/GUIDE.md) 与它是**同一个源文件**渲染出来的（`pdg2pdf-android/tools/build_guide.py` 同时生成 `assets/guide.html` 与 `docs/GUIDE.md`），所以不会出现"App 里说一套、GitHub 上写另一套"。
+App 侧边栏有 **使用教程** 与 **常见问题** 两个入口，点进去是同内容的离线页面；仓库里这份 [docs/GUIDE.md](docs/GUIDE.md) 与它们是**同一个源文件**渲染出来的（`pdg2pdf-android/tools/build_guide.py` 同时生成 `assets/guide.html` 与 `docs/GUIDE.md`），所以不会出现"App 里说一套、GitHub 上写另一套"。
 
 手册一共 14 节，重点在你自己会踩的地方：
 
@@ -101,24 +103,26 @@ App 侧边栏有一项 **使用教程 · 常见问题**，点进去是同内容�
 | 一分钟上手 | 三步走完，含"第一次安装被拦"的处理 |
 | 支持的输入 | 四种喂法、超星命名族排序规则（`cov001` → `!00001` → `fow` → 正文 → `bak/leg/dir` → `bac001`） |
 | 密码是怎么试出来的 | 六步尝试顺序、ZipCrypto 与 AES 各自怎么判对错、自定义密码表格式 |
-| 输出与命名 | 两种命名模式、8 个模板变量、纯数字包名的特殊处理 |
+| 输出与命名 | 三级取名规则、被判为"没信息量"的完整名单、8 个模板变量 |
 | 书签是怎么来的 | `bookcontents.dat` 解析规则、包内无目录时的兜底、判错会怎样 |
 | 批量转换与后台 | 为什么是串行、前台服务 + 唤醒锁 + 线程优先级三件套 |
 | 设置项逐条说明 | 每个开关到底改了什么 |
-| 避坑清单 | **19 条**，从"别在网盘里直接转"到"包名是纯数字会被改名" |
+| 避坑清单 | **22 条**，从"别在网盘里直接转"到"包里没书名时只能显示 SS 号" |
 | 错误信息对照表 | **16 行**，左边是弹窗原文，右边是真因与处置（文案逐字从源码抄出） |
 | 速度与体积 | 实测数字，以及"PDF 比包大是正常的"为什么 |
-| 更新与版本 | 检查更新怎么工作、怎么彻底关掉联网 |`n| 隐私 | 到底有没有联网（转换链路 100% 离线） |
-| 常见问题 | 5 条高频问答 |
+| 更新与版本 | 检查更新怎么工作、怎么彻底关掉联网 |
+| 隐私 | 到底有没有联网（转换链路 100% 离线） |
+| 常见问题 | **7 条**高频问答 |
 | 出问题怎么反馈 | 需要带什么信息才能定位 |
+
 ## 快速开始
 
-1. 到 [Releases](https://github.com/52nfw/pdg2pdf-android/releases/latest) 下载 `PDG2PDF-vX.Y.Z-arm64-debug.apk`
+1. 到 [Releases](https://github.com/52nfw/pdg2pdf-android/releases/latest) 下载 `pdg2pdf-android-vX.Y.Z-arm64-debug.apk`
 2. 手机上允许「安装未知来源应用」
 3. 打开 → 「选择书源」→ 选压缩包 / 文件夹 → 「开始转换」
-4. 默认输出到 `Download/BaiduNetdisk`，可在设置里改
+4. 默认输出到 `下载/PDG2PDF`，可在设置里改
 
-装不上、转不动、密码试不出来？先看 [常见问题](#常见问题)。
+装不上、转不动、密码试不出来？先看 App 里侧边栏的「常见问题」，或 [docs/GUIDE.md](docs/GUIDE.md)。
 
 ## 自己编译
 
@@ -135,15 +139,16 @@ cd pdg2pdf-android/pdg2pdf-android
 | 层 | 命令 | 现状 |
 |---|---|---|
 | Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 76 passed |
-| Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / ScanGuardTest / DocumentIdsTest` | 11/11 · 13/13 · 5/5 |
+| Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / VersionTagTest / ScanGuardTest / DocumentIdsTest` | 27/27 · 11/11 · 13/13 · 5/5 |
 
-`DocumentIdsTest` 里有一条专门复现"`DocumentsContract.isTreeUri()` 对四段 URI 误判导致递归失效"的 bug —— 这类问题只在真机 SAF 上出现，所以留在回归里。细节见 [docs/TESTING.md](docs/TESTING.md)。
+`DocumentIdsTest` 里有一条专门复现"`DocumentsContract.isTreeUri()` 对四段 URI 误判导致递归失效"的 bug —— 这类问题只在真机 SAF 上出现，所以留在回归里。命名规则（`NameRulesTest`）覆盖了 `input`、`input-3`、`input (2)`、`input.zip`、`新建文件夹`、`download`、纯数字、全无信息量兜底这些你实际会遇到的包名。细节见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 系统要求
 
 - Android 7.0（API 24）以上
 - **arm64-v8a**（近几年的手机都是；x86 模拟器与老 32 位设备不支持）
 - 存储权限（读取你选的目录、写入输出目录）
+- 网络仅用于「检查更新」，可关
 
 ## 常见问题
 
@@ -160,6 +165,12 @@ cd pdg2pdf-android/pdg2pdf-android
 </details>
 
 <details>
+<summary><b>为什么文件名叫 <code>input.pdf</code> / <code>input-3.pdf</code>？</b></summary>
+
+1.22.0 及更早版本直接照抄压缩包名——包本身叫 `input.zip`，结果就是一排 `input.pdf`。1.23.0 起改成三级取名：包名有意义就用包名，包名是 `input`、`download`、`新建文件夹`、纯数字这类才去包里找书名，都没有才退回包名。旧文件不会自动改名，删掉重转一次即可。
+</details>
+
+<details>
 <summary><b>转出来的 PDF 比原包大很多，正常吗？</b></summary>
 
 正常。单色页在 PDG 里是高度压缩的位平面数据，转成 PDF 的 CCITT G4 后体积会变，但**画质没有任何损失**——两者都是 1-bit，重编码只是换容器。真要压体积，只能上 JPEG 有损压缩，我们没有默认这么做。
@@ -172,13 +183,13 @@ cd pdg2pdf-android/pdg2pdf-android
 </details>
 
 <details>
-<summary><b>为什么不做 x86 / 32 位 / iOS？</summary>
+<summary><b>为什么不做 x86 / 32 位 / iOS？</b></summary>
 
 解码器是 arm64 汇编级优化的 C 代码，多架构意味着多份 `.so` + 多套测试。目前优先级是「把 arm64 做扎实」。需要别的架构可以提 issue。
 </details>
 
 <details>
-<summary><b>能转 DJVU / PDF / EPUB 吗？</summary>
+<summary><b>能转 DJVU / PDF / EPUB 吗？</b></summary>
 
 不能，本项目只做 PDG 入口。手上是 DJVU 的话，桌面端 `ddjvu` 更合适。
 </details>
@@ -186,12 +197,16 @@ cd pdg2pdf-android/pdg2pdf-android
 ## 已知限制
 
 - 页面顺序按超星命名族固定（`cov001` 封面 → `!0000x` → `bok/leg/fow/dir` → `bac` 封底），命名不规范的自制包可能乱序
+- 包里既没有顶层目录名、也没有 `bookinfo.dat` / `meta.xml` 的（例如只有一层 `12048959/` 的包），文件名只能显示 SS 号
 - 密码只在本地表里找，不联网、不爆破
 - 批量是串行设计（一本一本），没有并发——为了内存与稳定性
+- 更新检查走 `api.github.com`，国内网络可能超时；超时静默失败，不影响转换，也不影响你手动去看 Release
 - 只发 debug 签名包；正式签名需要你自己的 keystore
 
 ## 路线图
 
+- [x] App 内置使用教程与常见问题（1.22.0）
+- [x] 文件名兜底规则 + 检查更新（1.23.0）
 - [ ] 真机截图与动图（欢迎 PR 贡献）
 - [ ] 转换队列的暂停/继续
 - [ ] 输出目录自定义 + SAF 持久授权
@@ -207,7 +222,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 **想法是人出的。** 要解决什么问题、读秀的包到底长什么样、无损优先还是省体积优先、密码该怎么找、界面上该有几颗按钮、哪句报错值得说人话——这些判断来自一个天天用这工具的人，是在几十本真书、几百次失败里磨出来的，不是让模型自由发挥。
 
-**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 76 条引擎测试和 29 条 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
+**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 76 条引擎测试和 56 条 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
 
 **所以：** 如果你的组织、项目或个人原则不接受 AI 参与创作，这个工具就不适合你。不用勉强，桌面端的 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 很好用，自己重写一个也很好。我们不会为了讨好谁而谎称"纯手工打磨"。
 
@@ -227,7 +242,9 @@ Chaoxing / Duxiu ("读秀") exports scanned books as `PDG` page files, readable 
 - Input: `.zip` / `.uvz` / `.cbz` (encrypted or not), a folder of `.pdg` files (recursive up to 25 levels), or a single page
 - Lossless by default: 1-bit scans are embedded as CCITT G4 / Flate, color pages keep their original JPEG stream — no re-encoding, no blurred text
 - Ships with a 61,366-entry password list (ZipCrypto + WinZip AES-128/192/256), tried locally; the conversion pipeline makes no network calls at all. Since 1.23.0 the app requests `INTERNET` for one thing only — an optional update check against `api.github.com` (off switch in Settings → 更新)
+- Output names never degrade to `input.pdf`: package name → single top-level folder → `bookinfo.dat` title → package name as the last resort
 - Batch queue, foreground service so it keeps converting in the background, bookmarks from `bookcontents.dat`, metadata, filename templates
+- Built-in offline manual inside the app (tutorial + FAQ), generated from the same source as `docs/GUIDE.md`
 - Architecture: Java UI → Chaquopy (CPython 3.12) → Python engine → native C decoder (`libpdg57f10.so`, arm64)
 
 Build: JDK 25 + Android SDK 36 + NDK 28.2, `./gradlew assembleDebug` inside `pdg2pdf-android/`. Details in [docs/BUILD.md](docs/BUILD.md).

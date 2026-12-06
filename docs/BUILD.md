@@ -30,8 +30,10 @@ cd pdg2pdf-android
 
 ```bash
 $ANDROID_HOME/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | head -2
-# package: name='com.pdg2pdf.android' versionCode='33' versionName='1.21.3' ...
+# package: name='com.pdg2pdf.android' versionCode='35' versionName='1.23.0' ...
 ```
+
+版本号只在 `app/build.gradle.kts` 的 `versionCode` / `versionName` 两处。改版本时顺手更新 `docs/badges/release.svg` 与 `docs/badges/tests.svg`——它们是仓库里的静态 SVG（不走 shields.io，因为国内访问不稳），不跟 Release 自动同步。
 
 ## 三个会让你卡半天的坑
 
