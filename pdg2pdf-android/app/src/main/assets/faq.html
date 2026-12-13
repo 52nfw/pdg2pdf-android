@@ -68,7 +68,7 @@
 <h1 class="ph">先看这里，八成问题已有答案</h1>
 <section class="card"><h2 id="faq">常见问题</h2>
 <p>按被问到的次数排序。这些都是「不是 bug，但第一次会当成 bug」的问题；如果你遇到的报错弹窗里有原文，先去「使用教程 → 错误信息对照表」逐字对一遍。</p>
-<details><summary>能转 DJVU / PDF / EPUB 吗？</summary><div class='dbody'><p>不能，本项目只做 PDG 入口。手上有 DJVU 的话用桌面端 <code>ddjvu</code> 更合适（<code>apt install djvulibre-bin</code>）。</p></div></details>
+<details><summary>能转 DJVU / PDF / EPUB 吗？</summary><div class='dbody'><p>PDF / EPUB 不行，本项目只做 PDG 入口。DJVU 要分两种：<b>包里藏着 DjVu 页面的 PDG 书包</b>（1.26.0 起内置解码器，手机上直接转）；<b>独立的 <code>.djvu</code> 文件</b>（还不支持，先用桌面端 <code>ddjvu</code> 转成 PDF 再拼）。</p></div></details>
 <details><summary>为什么不支持 x86、32 位、iOS？</summary><div class='dbody'><p>解码器是 arm64 汇编级优化的 C 代码，多一个架构就多一份 <code>.so</code> 和一套测试。现在优先级是「把 arm64 做扎实」。</p></div></details>
 <details><summary>为什么是串行，不能几本一起转？</summary><div class='dbody'><p>实测过：每个线程独立开 Zip 句柄并行解压，反而从 0.88 s 掉到 1.45 s（偏移来回跳）。串行 + 共享句柄是目前最优，也最省内存。</p></div></details>
 <details><summary>能转扫描版以外的书吗？</summary><div class='dbody'><p>只处理扫描页。纯文字层的原始 PDF 不需要这个工具。</p></div></details>

@@ -26,13 +26,14 @@ from pypdf import PdfReader, PdfWriter, Transformation
 from pypdf.generic import RectangleObject
 from PIL import Image, UnidentifiedImageError
 
-from . import decoder
+from . import decoder, djvunative
 from .pdfwrite import (
     bitonal_bmp_to_pdf,
     ccitt_g4_strips_to_pdf,
     ccitt_g4_to_pdf,
     image_to_pdf,
     jpeg_frame_info,
+    pnm_bitonal_to_pdf,
 )
 
 LOG = logging.getLogger(__name__)
@@ -748,6 +749,13 @@ def _page_parts(page: _PageRef, options: "ConversionOptions", dpi: float, read_l
         ):
             part_bytes = bitonal_bmp_to_pdf(image_data, dpi)
         elif (
+            image_kind == "pnm"
+            and image_data[:2] == b"P4"
+            and options.image_format == "original"
+            and not options.grayscale
+        ):
+            part_bytes = pnm_bitonal_to_pdf(image_data, dpi)
+        elif (
             image_kind == "ccitt"
             and image_hint
             and image_hint.get("strips")
@@ -778,21 +786,54 @@ def _page_parts(page: _PageRef, options: "ConversionOptions", dpi: float, read_l
     except Exception as exc:  # noqa: BLE001 - 单页失败不影响整本
         return [], str(exc)
 
+def _failure_summary(warnings: list[str], details: str) -> str:
+    """整本 0 页可转时的结论文案。
+
+    真实场景：295 页全是 DjVu 载荷、手机上没有解码器，旧实现会把同一句英文原因
+    复读 295 遍，用户只能看到一屏噪音。这里把「原因完全相同」的情况收成一句结论，
+    真要逐页排查的场合（原因各异）仍然保留原样明细。
+    """
+    parsed = [item.split(": ", 1) for item in warnings if ": " in item]
+    reasons = {reason for _, reason in parsed}
+    if len(reasons) == 1:
+        only = next(iter(reasons))
+        if len(parsed) == 1:
+            # 单页失败时页码/文件名是唯一有用的定位信息，不能为了合并句子丢掉
+            return f"{parsed[0][0]} 无法转换：{only}"
+        return f"这本书 {len(parsed)} 页全部无法转换，原因相同：{only}"
+    return f"No pages could be converted. {details}" if details else "No pages could be converted"
+
+
 def _render_pdg(name: str, raw: bytes) -> tuple[bytes, str, dict | None]:
     width, height = decoder._decode_size_for_pdg(raw)
     decoded, kind, hint = decoder.pdg_decode_lossless_bytes(raw, width, height)
     if kind == "djvu":
-        executable = _ddjvu_executable()
-        if not executable:
-            raise RuntimeError(
-                "This page contains DjVu data. Install DjVuLibre (djvulibre-bin on Debian or djvulibre via Homebrew on macOS) to render it."
+        # 先试随包分发的内置解码器（djvu-rs，MIT）：桌面和安卓走同一条路，
+        # 用户不需要再装 DjVuLibre。装不了（架构不符/文件缺失）才退回外部 ddjvu。
+        native_error = None
+        if djvunative.available():
+            try:
+                decoded, hint_w, hint_h, hint_dpi = djvunative.render_pnm(decoded)
+            except RuntimeError as exc:
+                native_error = str(exc)
+            else:
+                hint = {"width": hint_w, "height": hint_h, "dpi": hint_dpi} if hint_w and hint_h else None
+                kind = "pnm"
+        if kind == "djvu":
+            executable = _ddjvu_executable()
+            if not executable:
+                detail = f"内置解码器报错：{native_error}。" if native_error else ""
+                raise RuntimeError(
+                    "这本书的页面是 DjVu 编码，但当前环境没有可用的 DjVu 解码器"
+                    f"（内置 libpdg2pdf_djvu.so 未加载，也没找到 ddjvu）。{detail}"
+                    "桌面版可安装 DjVuLibre 后重试：apt install djvulibre-bin / brew install djvulibre。"
+                )
+            proc = subprocess.run(
+                [executable, "-format=pnm", "-"], input=decoded, capture_output=True, check=False, timeout=120
             )
-        proc = subprocess.run(
-            [executable, "-format=pnm", "-"], input=decoded, capture_output=True, check=False, timeout=120
-        )
-        if proc.returncode:
-            raise RuntimeError(f"ddjvu could not render {name}: {proc.stderr.decode(errors='replace').strip()}")
-        decoded, kind, hint = proc.stdout, "pnm", None
+            if proc.returncode:
+                raise RuntimeError(f"ddjvu could not render {name}: {proc.stderr.decode(errors='replace').strip()}")
+            decoded, kind, hint = proc.stdout, "pnm", None
     if kind is None:
         type_byte = raw[15] if len(raw) > 15 else 0
         raise RuntimeError(f"Unsupported or encrypted PDG variant in {name} (type 0x{type_byte:02x})")
@@ -1184,9 +1225,7 @@ def convert_book(
                 details = "; ".join(warnings)
                 if blank_pages:
                     details = f"{blank_pages} 页为纯空白数据；{details}" if details else f"{blank_pages} 页为纯空白数据"
-                raise RuntimeError(
-                    f"No pages could be converted. {details}" if details else "No pages could be converted"
-                )
+                raise RuntimeError(_failure_summary(warnings, details))
 
             widths = [_page_width(page) for page in pdf.pages]
             target_width = max(widths)

@@ -8,6 +8,24 @@
 - SAF 目录的持久授权，避免每次重选
 - 英文界面
 
+## [1.26.0] — 2026-12-11
+
+### 新增
+- **内置 DjVu 解码器**：超星书包里有一类书，页面载荷其实是 DjVu（JB2 单色文字层 + IW44 背景层），旧的 1.25.x 只会去找外部 `ddjvu`，手机上必然逐页跳过、最后报 `No pages could be converted`。现在解码器随包分发（`lib/arm64-v8a/libpdg2pdf_djvu.so`，Rust 实现），手机离线也能整本转出来
+- 桌面版同一套解码器，从源码运行不再强制安装 `djvulibre-bin`（装了的话仍会用 `ddjvu` 做交叉校验测试）
+
+### 优化
+- 纯黑白 DjVu 页走 P4 → 1bpc 直通，不再展开成 8 位灰度：295 页样本 PDF 从 10.4 MB 降到 7.9 MB，耗时从 22 秒降到 7.4 秒（同一台 Linux，同一份包）
+- 解码器选型记录见 `docs/GUIDE.md`「DjVu 页面是怎么解的」：用的是 `djvu-rs`（MIT，按 DjVu v3 公开规范重写，与 GPL 的 DjVuLibre 无代码关系），保持仓库 MIT 授权口径不变
+
+### 修复
+- DjVu 页失败时的提示从英文 `Install DjVuLibre (djvulibre-bin on Debian...)` 改成中文结论式说明：讲清是「这本书是 DjVu 编码」、缺的是哪一环、桌面怎么绕过
+- 整本 0 页可转时，不再把 295 条同样的英文原因刷给用户看
+
+### 验证
+- 与 DjVuLibre 逐页交叉校验：295 页真实样本，**295/295 像素完全一致**
+- Python 用例 76 → 95（新增 `test_pnm_bitonal.py` 8 条、`test_djvunative.py` 7 条、`test_failure_summary.py` 4 条），加上 Java 92 条，共 187 条
+
 ## [1.25.1] — 2026-12-07
 
 ### 修复

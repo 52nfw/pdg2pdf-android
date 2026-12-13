@@ -2,14 +2,14 @@
 
 这个项目的规矩：**没有测试的修复不算修复**。三类测试各管一段，都能在普通开发机上跑，不需要真机。
 
-## 1. Python 引擎（76 个用例）
+## 1. Python 引擎（95 个用例）
 
 ```bash
 cd pdg2pdf
 PYTHONPATH=. python3 -m pytest -q tests
 ```
 
-系统依赖：`djvulibre-bin`（部分样本用 `ddjvu` 交叉验证解码结果）。
+可选依赖：`djvulibre-bin`。装了才会跑「内置解码器 vs DjVuLibre 逐像素比对」那条，没装自动跳过（`pytest -q` 里显示 1 skipped），其余用例不依赖它。
 
 ```bash
 sudo apt-get install -y djvulibre-bin
@@ -21,6 +21,8 @@ sudo apt-get install -y djvulibre-bin
 |---|---|
 | `test_converter.py` | 页序、元数据、密码命中、PDF 结构 |
 | `test_blank_pages.py` | `_is_blank_data()` 四种输入；整包空白时的报错文案不含 `unrecognized` |
+| `test_pnm_bitonal.py` | P4 → 1bpc 直通：位语义取反、位序不镜像、行尾补白、页尺寸换算、截断/非 PBM 拒绝 |
+| `test_djvunative.py` | 内置 DjVu 解码器：加载状态可解释、尺寸与容器一致、文字页给 P4、坏数据抛 `RuntimeError` 不崩、与 `ddjvu` 逐像素比对 |
 | 其余 | AES-CTR / ZipCrypto、TIFF 回退、命名规则 |
 
 如果要验证原生路径，把 `.so` 指过去：
@@ -66,6 +68,8 @@ java -cp /tmp/t ReleaseNotesTest   # 36 项：Release 正文的 Markdown → HTM
 - [ ] 点「检查更新」弹窗正文是该版 Release 正文（不是一句「有新版本」）、带发布日期，标题/列表/代码都正常，长文能滚
 - [ ] 侧边栏 / 关于页的 GitHub 入口 → 都能打开仓库
 - [ ] 版权行居中、点击无跳转
+
+合计 **187 条**（Python 95 + Java 92），徽章 `tests: 187 passing` 就是从这个数来的。
 
 ## 加测试的姿势
 

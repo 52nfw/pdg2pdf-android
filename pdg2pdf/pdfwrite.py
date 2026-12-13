@@ -399,9 +399,58 @@ def _bmp1_rows(bmp_bytes: bytes) -> tuple[bytes, int, int]:
     return bytes(rows), width, height
 
 
+def _pnm_bitonal_rows(pnm_bytes: bytes) -> tuple[bytes, int, int]:
+    """P4（PBM）→ PDF 需要的 1bpc 位流。
+
+    PBM 里 1 = 黑，PDF 的 DeviceGray 1bpc 里 1 = 白，必须逐字节取反；
+    两边都是按宽度字节对齐、自上而下，行跨度可以直接照搬。
+    """
+    if not pnm_bytes.startswith(b"P4"):
+        raise ValueError("not a PBM")
+    pos = 2
+    fields: list[int] = []
+    while len(fields) < 2:
+        while pos < len(pnm_bytes) and pnm_bytes[pos : pos + 1].isspace():
+            pos += 1
+        start = pos
+        while pos < len(pnm_bytes) and not pnm_bytes[pos : pos + 1].isspace():
+            pos += 1
+        if start == pos:
+            raise ValueError("truncated PBM header")
+        fields.append(int(pnm_bytes[start:pos]))
+    pos += 1  # 宽度和高度之后恰好一个空白
+    width, height = fields
+    stride = (width + 7) // 8
+    body = pnm_bytes[pos : pos + stride * height]
+    if len(body) < stride * height:
+        raise ValueError("truncated PBM body")
+    inverted = bytearray(stride * height)
+    for index, byte in enumerate(body):
+        inverted[index] = byte ^ 0xFF
+    if width % 8:
+        pad = 0xFF << (width % 8) & 0xFF
+        for row in range(height):
+            inverted[row * stride + stride - 1] |= pad
+    return bytes(inverted), width, height
+
+
+def pnm_bitonal_to_pdf(pnm_bytes: bytes, dpi: float) -> bytes:
+    """P4（PBM）→ 单页 PDF，按 1bpc + Flate 嵌入。
+
+    超星 DjVu 页里 289/295 是纯黑白 JB2 文字层，走这条路比展开成 8 位灰度
+    小得多，文字边缘也不会被缩放插值糊掉。
+    """
+    rows, width_px, height_px = _pnm_bitonal_rows(pnm_bytes)
+    return _bitonal_rows_to_pdf(rows, width_px, height_px, dpi)
+
+
 def bitonal_bmp_to_pdf(bmp_bytes: bytes, dpi: float) -> bytes:
     """1bit BMP → 单页 PDF，按 1bpc + Flate 嵌入，不做 RGB 展开。"""
     rows, width_px, height_px = _bmp1_rows(bmp_bytes)
+    return _bitonal_rows_to_pdf(rows, width_px, height_px, dpi)
+
+
+def _bitonal_rows_to_pdf(rows: bytes, width_px: int, height_px: int, dpi: float) -> bytes:
     stream = zlib.compress(rows, 3)
     page_width = width_px / dpi * 72.0
     page_height = height_px / dpi * 72.0

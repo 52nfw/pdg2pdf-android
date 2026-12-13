@@ -26,6 +26,19 @@
 压缩包里的页面按超星命名族排序：`cov001`（封面）→ `!00001`～`!00003`（扉页）→ `fow001`～（前言）→ `000001`～（正文）→ `bok/leg/dir`→ `bac001`（封底）。命名不规范的自制包可能顺序乱，这是包的问题，不是转换错。
 
 
+## DjVu 页面是怎么解的
+
+有一类超星书包，页面扩展名还是 `.pdg`，但里面装的不是 JPEG 而是 **DjVu**（超星把单页 DjVu 塞进了 `HH` 容器）。判断方法：解出来能看到 `AT&TFORM` 开头的 `DJVU` 块，正文页绝大多数是 `INFO + Sjbz`（JB2 单色文字层），少数带 `BG44`（IW44 背景层）。
+
+这类页必须走 DjVu 解码，普通图片解码器读不了。1.26.0 起解码器随 App 一起装：
+
+- **谁在解**：`lib/arm64-v8a/libpdg2pdf_djvu.so`，Rust 实现，用 `djvu-rs`（MIT 授权，按 DjVu v3 公开规范重写），与 GPL 的 DjVuLibre 没有任何代码关系，仓库授权口径保持 MIT；
+- **为什么不用 DjVuLibre**：它是 GPLv2，编进 APK 会让整个安装包的分发条款变成 GPL；
+- **准不准**：295 页真实样本与 DjVuLibre 逐页比对，295/295 像素完全一致；
+- **黑白页怎么存**：渲染出来是纯黑白就按 1bpc + Flate 直通塞进 PDF（`P4` 直通），不展开成 8 位灰度，体积更小、字边更利；
+- **旧版本会怎样**：1.25.x 及更早只认外部 `ddjvu`，手机上必定逐页跳过，最后报 `No pages could be converted`。
+
+
 ## 密码是怎么试出来的
 
 读秀的包几乎都是加密的，密码不是你自己设的，而是当年下载时用的那串。软件内置 **61,366 条**公开整理的读秀密码，按真实命中频率排序（前 1,285 条覆盖了绝大多数书）。
@@ -196,6 +209,7 @@ PDF 的大纲（Outline）默认是折叠的。Chrome / 系统 PDF 查看器 / W
 | 「压缩包使用 AES 加密（Zip AES-128/192/256），密码表里 N 条密码都试过，都不对」 | AES 包的 PBKDF2 验证值对不上 | 同上；AES 包对密码大小写和不可见字符更敏感 |
 | 「包内 N 页全部是纯空白数据（每页都是 0xFF）」 | 包本身是空壳/占位，没有正文 | 换一个包源，这个包没有可用内容 |
 | 「No pages could be converted. Skipped page …」 | 所有页都解码失败，后面跟着每一页的具体原因 | 看后面那半句；常见是包损坏或页面类型不支持 |
+| 「这本书的页面是 DjVu 编码，但当前环境没有可用的 DjVu 解码器」 | 页面载荷是 DjVu，而当前运行环境里既没有内置解码器也没找到 `ddjvu` | 升级到 1.26.0 及以上（内置解码器随包分发）；或先在电脑上用桌面版转 |
 | 「Skipped page xxx: Unsupported or encrypted PDG variant (type 0xNN)」 | 这一页的 PDG 头类型不在支持列表里 | 记下 0xNN，连同样本包提 issue；其余页仍会正常出 PDF |
 | 「Skipped page xxx: decoded page is not a valid image」 | 解码出来的位流不是合法图像，通常是这一页数据被截断 | 重新下载这个包；单页损坏不影响整本 |
 | 「Input archive is not a valid ZIP/UVZ file: xxx」 | 文件不是 ZIP，或者下载不完整（常见于改了后缀的 RAR） | 确认原始格式；用解压软件试打开一次 |
@@ -219,6 +233,7 @@ PDF 的大纲（Outline）默认是折叠的。Chrome / 系统 PDF 查看器 / W
 | 黎族文化适应的心理学研究（无密码，277 页 JPEG） | 287 | 1.57 s | 0.79 s |
 | 最后一个舅舅（AES 加密） | 198 | 2.70 s | 1.11 s |
 | 最弱受约束电子理论（AES 加密） | 241 | 4.64 s | 1.97 s |
+| 10894602（整本 DjVu 载荷，JB2 文字层） | 295 | 22.3 s / 10.4 MB | 7.4 s / 7.9 MB |
 
 做了四件事：JPEG 页只扫 SOF 头取尺寸后原样直通嵌入（不再整页解码再编码）；PNG 的 IDAT 直接按 `/FlateDecode + /Predictor 15` 嵌入；AES 按成员缓存 PBKDF2 派生密钥、探测只读文件头；宽度探测改成 2 KB → 64 KB → 整页三档回退。手机上的绝对时间会比这里慢，但比例关系一致。
 
@@ -270,7 +285,7 @@ PDF 的大纲（Outline）默认是折叠的。Chrome / 系统 PDF 查看器 / W
 
 <details><summary>能转 DJVU / PDF / EPUB 吗？</summary>
 
-不能，本项目只做 PDG 入口。手上有 DJVU 的话用桌面端 `ddjvu` 更合适（`apt install djvulibre-bin`）。
+PDF / EPUB 不行，本项目只做 PDG 入口。DJVU 要分两种：**包里藏着 DjVu 页面的 PDG 书包**（1.26.0 起内置解码器，手机上直接转）；**独立的 `.djvu` 文件**（还不支持，先用桌面端 `ddjvu` 转成 PDF 再拼）。
 
 </details>
 

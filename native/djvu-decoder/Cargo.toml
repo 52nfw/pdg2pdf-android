@@ -1,0 +1,18 @@
+[package]
+name = "pdg2pdf-djvu-native"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "pdg2pdf_djvu"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+djvu-rs = { version = "1.0.0-rc.2", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

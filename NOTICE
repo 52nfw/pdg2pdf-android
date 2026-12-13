@@ -21,6 +21,13 @@
 - 许可：MIT
 - 使用方式：作为 PDG 57F10 / 00H / 02H 解密算法的参考实现，`native/pdg57f10/` 下的 C 代码为其算法的独立实现。
 
+### djvu-rs（内置 DjVu 解码器）
+
+- 版权：djvu-rs contributors
+- 来源：https://crates.io/crates/djvu-rs（源码：https://github.com/matyushkin/djvu-rs）
+- 许可：MIT
+- 使用方式：`native/djvu-decoder/` 是本项目自写的 C ABI 薄封装，链接 `djvu-rs` 1.0.0-rc.2 的 Rust 代码，交叉编译成 `libpdg2pdf_djvu.so`（安卓 arm64 在 `pdg2pdf-android/app/src/main/jniLibs/arm64-v8a/`）。`djvu-rs` 是按 DjVu v3 公开规范重写的实现，本项目未使用、未链接 GPL 授权的 DjVuLibre；`ddjvu` 仅在开发机上作为交叉校验的参考实现出现，不随包分发。
+
 ### 密码表
 
 `pdg2pdf/builtin_passwords.txt`（61,366 条）由公开流传的读秀密码集合整理合并而成，参考了 ShadowLibrary（SophIA）公开整理的密码表与「按 GBK 编码试密码」的做法。本项目只使用其中的公开密码数据，未引入其代码，也未依赖其 Windows 闭源组件 `PdgView.dll`。
