@@ -104,7 +104,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="4dp"
-                android:text="关闭时只扫你选的那一层，最多下钻 6 层"
+                android:text="关闭时只扫你选的那一层，开启后最多下钻 25 层"
                 android:textColor="#9AA5B8"
                 android:textSize="11sp" />
 

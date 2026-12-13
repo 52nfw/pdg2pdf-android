@@ -21,6 +21,7 @@
 ### 修复
 - DjVu 页失败时的提示从英文 `Install DjVuLibre (djvulibre-bin on Debian...)` 改成中文结论式说明：讲清是「这本书是 DjVu 编码」、缺的是哪一环、桌面怎么绕过
 - 整本 0 页可转时，不再把 295 条同样的英文原因刷给用户看
+- 设置 → 文件夹转换里「包含子文件夹」下面的灰色小字还写着「最多下钻 6 层」，实际从 1.24.0 起上限就是 25 层（`ScanGuard.MAX_DEPTH`），已改正为「关闭时只扫你选的那一层，开启后最多下钻 25 层」；只改文案，**版本号不变，直接替换同一版本的 APK**
 
 ### 文档
 - README：测试数字改回真实值（Python 76 → 95）、架构图与目录结构补上 `libpdg2pdf_djvu.so` / `native/djvu-decoder/`、补一段"仓库只跟 Python 模块、预编译 `.so` 只放 jniLibs"的说明（原来读者会以为 `pdg2pdf/` 里该有现成的桌面库）、README 自带 FAQ 里「能转 DJVU 吗」按"包内 DjVu 能转 / 独立 `.djvu` 不支持"拆成两种情形
