@@ -12,7 +12,7 @@
 
 ### 新增
 - **内置 DjVu 解码器**：超星书包里有一类书，页面载荷其实是 DjVu（JB2 单色文字层 + IW44 背景层），旧的 1.25.x 只会去找外部 `ddjvu`，手机上必然逐页跳过、最后报 `No pages could be converted`。现在解码器随包分发（`lib/arm64-v8a/libpdg2pdf_djvu.so`，Rust 实现），手机离线也能整本转出来
-- 桌面版同一套解码器，从源码运行不再强制安装 `djvulibre-bin`（装了的话仍会用 `ddjvu` 做交叉校验测试）
+- 桌面版同一套解码器：从源码运行前先 `cd native/djvu-decoder && cargo build --release`，把产物放到 `pdg2pdf/` 即可，不再强制安装 `djvulibre-bin`（装了的话仍会用 `ddjvu` 做交叉校验测试）；没放库时会退回 `ddjvu`，两者都没有才报中文错误
 
 ### 优化
 - 纯黑白 DjVu 页走 P4 → 1bpc 直通，不再展开成 8 位灰度：295 页样本 PDF 从 10.4 MB 降到 7.9 MB，耗时从 22 秒降到 7.4 秒（同一台 Linux，同一份包）
@@ -21,6 +21,13 @@
 ### 修复
 - DjVu 页失败时的提示从英文 `Install DjVuLibre (djvulibre-bin on Debian...)` 改成中文结论式说明：讲清是「这本书是 DjVu 编码」、缺的是哪一环、桌面怎么绕过
 - 整本 0 页可转时，不再把 295 条同样的英文原因刷给用户看
+
+### 文档
+- README：测试数字改回真实值（Python 76 → 95）、架构图与目录结构补上 `libpdg2pdf_djvu.so` / `native/djvu-decoder/`、补一段"仓库只跟 Python 模块、预编译 `.so` 只放 jniLibs"的说明（原来读者会以为 `pdg2pdf/` 里该有现成的桌面库）、README 自带 FAQ 里「能转 DJVU 吗」按"包内 DjVu 能转 / 独立 `.djvu` 不支持"拆成两种情形
+- `docs/BUILD.md`：新增「重新编译 DjVu 解码器（Rust）」一节（target、linker 环境变量、strip、拷贝落点），补一条 `.so` 缺失导致的报错，版本示例从 1.23.0 更新到 1.26.0
+- `docs/TESTING.md`：给出两个桌面 `.so` 的构建命令与"缺库时哪些用例会 skip"的口径；Java 小节标题补上 `ReleaseNotesTest` 的 36 项
+- `native/djvu-decoder/README.md`：修正桌面构建的拷贝路径（原写成 `../../pdg2pdf/pdg2pdf/`，仓库实际是扁平 `pdg2pdf/`）
+- `NOTICE`：新增 djvu-rs 授权段（MIT、按 DjVu v3 规范重写、与 GPL 的 DjVuLibre 无代码关系）
 
 ### 验证
 - 与 DjVuLibre 逐页交叉校验：295 页真实样本，**295/295 像素完全一致**
@@ -37,6 +44,7 @@
 - 手动点「检查更新」：查到新版本直接弹日志弹窗；已是最新提示「已是最新版本」；连不上 GitHub 只提示失败原因
 - 启动时仍静默查一次（设置里可关），只在侧边栏亮红点，不主动弹窗
 - `ReleaseNotes`（Markdown → HTML）保留，现在服务于弹窗；新增 `updateDialogHtml()` 并补 8 项测试，`ReleaseNotesTest` 28 → 36 项
+
 ## [1.25.0] — 2026-12-07
 
 ### 变更

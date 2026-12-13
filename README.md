@@ -77,8 +77,10 @@ flowchart LR
     F --> G{类型}
     G -- 57F10 / 00H / 02H --> H[libpdg57f10.so<br/>C 原生解码]
     G -- 10H / 6xH / TIFF --> I[Pillow / 自研 TIFF 回退]
+    G -- DjVu 载荷 --> M[libpdg2pdf_djvu.so<br/>Rust djvu-rs 渲染]
     H --> J[1-bit 位流 / JPEG 流]
     I --> J
+    M --> J
     J --> K[pypdf 组装<br/>书签 + 元数据 + 统一页宽]
     K --> L[PDF]
 ```
@@ -88,8 +90,11 @@ flowchart LR
 ```
 pdg2pdf/                 Python 引擎（也能在桌面单独跑）
 pdg2pdf-android/         Android 壳：Java UI + Chaquopy 桥
-native/pdg57f10/         C 解码器，arm64 预编译，构建时打进 jniLibs
+native/pdg57f10/         C 解码器源码，arm64 预编译后放进 jniLibs
+native/djvu-decoder/     DjVu 解码器（Rust 薄封装 + djvu-rs），同上
 ```
+
+仓库里的 `pdg2pdf/` 只跟 Python 模块（源码 + 测试），不放 README、许可文本和 `.so`；两个原生库的**预编译产物**只放在 `pdg2pdf-android/app/src/main/jniLibs/arm64-v8a/`。想在桌面上跑引擎，`libpdg57f10.so` 自己用 gcc 编一份，`libpdg2pdf_djvu.so` 用 cargo 编一份，都放到 `pdg2pdf/` 下（命令见 [native/djvu-decoder/README.md](native/djvu-decoder/README.md) 与 [docs/BUILD.md](docs/BUILD.md)）；DjVu 那一个不放也行，引擎会退回外部 `ddjvu`，两者都没有才报中文错误。
 
 为什么解码要下沉到 C：PDG 的位平面变换在 Python 里逐块处理太慢，丢给原生库后 287 页从"能跑"变成"2 秒级"。Python 侧只负责解包、判类型、拼 PDF，失败才回退纯 Python 路径。
 
@@ -136,14 +141,16 @@ cd pdg2pdf-android/pdg2pdf-android
 ./gradlew assembleDebug
 ```
 
-需要 JDK 25、Android SDK 36、NDK 28.2。完整依赖、签名配置、C 库交叉编译命令、以及三个"会让人卡半天"的坑（Chaquopy 许可、`JAVA_TOOL_OPTIONS` 信任库、引擎同步任务），写在 [docs/BUILD.md](docs/BUILD.md)。
+需要 JDK 25、Android SDK 36、NDK 28.2。仓库里已带两个 arm64 预编译库（`libpdg57f10.so`、`libpdg2pdf_djvu.so`），直接 `assembleDebug` 就能出包；只有改了 C / Rust 源码才需要重编（前者用 NDK clang，后者要 Rust + `aarch64-linux-android` target，命令在 [native/djvu-decoder/README.md](native/djvu-decoder/README.md)）。完整依赖、签名配置、以及三个"会让人卡半天"的坑（Chaquopy 许可、`JAVA_TOOL_OPTIONS` 信任库、引擎同步任务），写在 [docs/BUILD.md](docs/BUILD.md)。
 
 ## 测试
 
 | 层 | 命令 | 现状 |
 |---|---|---|
-| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 76 passed |
+| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 95 passed |
 | Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / VersionTagTest / ScanGuardTest / DocumentIdsTest / ReleaseNotesTest` | 27/27 · 11/11 · 13/13 · 5/5 · 36/36 |
+
+跑 Python 那套要先有两个桌面 `.so`：`libpdg57f10.so`（`gcc -O2 -shared -fPIC -o pdg2pdf/libpdg57f10.so native/pdg57f10/*.c -lm`）和 `libpdg2pdf_djvu.so`（`cd native/djvu-decoder && cargo build --release && cp target/release/libpdg2pdf_djvu.so ../../pdg2pdf/`）。缺了它们，AES 与 DjVu 两组用例会 skip，不是失败。
 
 `DocumentIdsTest` 里有一条专门复现"`DocumentsContract.isTreeUri()` 对四段 URI 误判导致递归失效"的 bug —— 这类问题只在真机 SAF 上出现，所以留在回归里。命名规则（`NameRulesTest`）覆盖了 `input`、`input-3`、`input (2)`、`input.zip`、`新建文件夹`、`download`、纯数字、全无信息量兜底这些你实际会遇到的包名。细节见 [docs/TESTING.md](docs/TESTING.md)。
 
@@ -201,7 +208,7 @@ cd pdg2pdf-android/pdg2pdf-android
 <details>
 <summary><b>能转 DJVU / PDF / EPUB 吗？</b></summary>
 
-不能，本项目只做 PDG 入口。手上是 DJVU 的话，桌面端 `ddjvu` 更合适。
+分两种情况。**PDG 包里藏着的 DjVu 页面**能转——1.26.0 起解码器随包分发，手机上直接出 PDF，295 页真实样本与 DjVuLibre 逐页比对完全一致。**独立的 `.djvu` 文件**还不行：入口只做 PDG 书包，单份 `.djvu` 请先用桌面端 `ddjvu` 转成 PDF。PDF / EPUB 与本项目无关。
 </details>
 
 ## 已知限制
@@ -234,7 +241,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 **想法是人出的。** 要解决什么问题、读秀的包到底长什么样、无损优先还是省体积优先、密码该怎么找、界面上该有几颗按钮、哪句报错值得说人话——这些判断来自一个天天用这工具的人，是在几十本真书、几百次失败里磨出来的，不是让模型自由发挥。
 
-**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 76 条引擎测试和 92 条纯 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
+**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 95 条引擎测试和 92 条纯 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
 
 **所以：** 如果你的组织、项目或个人原则不接受 AI 参与创作，这个工具就不适合你。不用勉强，桌面端的 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 很好用，自己重写一个也很好。我们不会为了讨好谁而谎称"纯手工打磨"。
 
@@ -257,7 +264,8 @@ Chaoxing / Duxiu ("读秀") exports scanned books as `PDG` page files, readable 
 - Output names never degrade to `input.pdf`: package name → single top-level folder → `bookinfo.dat` title → package name as the last resort
 - Batch queue, foreground service so it keeps converting in the background, bookmarks from `bookcontents.dat`, metadata, filename templates
 - Built-in offline manual inside the app (tutorial + FAQ), generated from the same source as `docs/GUIDE.md`
-- Architecture: Java UI → Chaquopy (CPython 3.12) → Python engine → native C decoder (`libpdg57f10.so`, arm64)
+- Some Chaoxing packages store DjVu payloads inside `.pdg` files. Since 1.26.0 a DjVu decoder ships with the APK (`libpdg2pdf_djvu.so`, Rust, `djvu-rs`, MIT — 295/295 pages pixel-identical to DjVuLibre), so those books convert offline on the phone instead of failing with `No pages could be converted`
+- Architecture: Java UI → Chaquopy (CPython 3.12) → Python engine → native decoders (`libpdg57f10.so` for PDG bit planes, `libpdg2pdf_djvu.so` for DjVu payloads, both arm64)
 
 Build: JDK 25 + Android SDK 36 + NDK 28.2, `./gradlew assembleDebug` inside `pdg2pdf-android/`. Details in [docs/BUILD.md](docs/BUILD.md).
 

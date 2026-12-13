@@ -25,13 +25,21 @@ sudo apt-get install -y djvulibre-bin
 | `test_djvunative.py` | 内置 DjVu 解码器：加载状态可解释、尺寸与容器一致、文字页给 P4、坏数据抛 `RuntimeError` 不崩、与 `ddjvu` 逐像素比对 |
 | 其余 | AES-CTR / ZipCrypto、TIFF 回退、命名规则 |
 
-如果要验证原生路径，把 `.so` 指过去：
+如果要验证原生路径，把 `.so` 指过去（仓库不跟桌面 `.so`，两个都得自己编一次）：
 
 ```bash
-PDG57F10_LIB=$PWD/../pdg57f10/libpdg57f10.so python3 -m pytest -q tests
+# PDG 位平面解码（C）
+gcc -O2 -shared -fPIC -o pdg2pdf/libpdg57f10.so native/pdg57f10/*.c -lm
+# DjVu 解码（Rust）
+(cd native/djvu-decoder && cargo build --release) && cp native/djvu-decoder/target/release/libpdg2pdf_djvu.so pdg2pdf/
+
+# 跑全套
+cd pdg2pdf && PDG57F10_LIB=$PWD/libpdg57f10.so PYTHONPATH=. python3 -m pytest -q tests
 ```
 
-## 2. Java 纯逻辑（host JVM，27 / 11 / 13 / 5）
+不编这两个库的话，`test_djvunative.py` 会整体 skip、AES 的 3 条会因缺 `libpdg57f10.so` 报错——那是环境没备齐，不是回归。
+
+## 2. Java 纯逻辑（host JVM，27 / 11 / 13 / 5 / 36）
 
 这些类不依赖 Android SDK，可以直接 `javac` 编、`java` 跑：
 

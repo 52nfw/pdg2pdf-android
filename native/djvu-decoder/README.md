@@ -11,7 +11,7 @@
 
 ```bash
 cargo build --release          # target/release/libpdg2pdf_djvu.so
-cp target/release/libpdg2pdf_djvu.so ../../pdg2pdf/pdg2pdf/
+cp target/release/libpdg2pdf_djvu.so ../../pdg2pdf/     # 仓库里 pdg2pdf/ 是扁平布局
 ```
 
 ## 构建（Android arm64）

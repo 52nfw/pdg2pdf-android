@@ -30,7 +30,7 @@ cd pdg2pdf-android
 
 ```bash
 $ANDROID_HOME/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | head -2
-# package: name='com.pdg2pdf.android' versionCode='35' versionName='1.23.0' ...
+# package: name='com.pdg2pdf.android' versionCode='39' versionName='1.26.0' ...
 ```
 
 版本号只在 `app/build.gradle.kts` 的 `versionCode` / `versionName` 两处。改版本时顺手更新 `docs/badges/release.svg` 与 `docs/badges/tests.svg`——它们是仓库里的静态 SVG（不走 shields.io，因为国内访问不稳），不跟 Release 自动同步。
@@ -80,6 +80,28 @@ $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang \
 
 Windows 上把 `linux-x86_64` 换成 `windows-x86_64`，`clang` 换成 `clang.cmd`。
 
+## 重新编译 DjVu 解码器（Rust）
+
+`libpdg2pdf_djvu.so` 是 `native/djvu-decoder/`（Rust 薄封装 + `djvu-rs`，MIT）交叉编译出来的。仓库已带 arm64 产物，只有改了那份 Rust 源码才需要重编：
+
+```bash
+rustup target add aarch64-linux-android
+
+NDK=$ANDROID_HOME/ndk/28.2.13676358
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
+
+cd native/djvu-decoder
+cargo build --release --target aarch64-linux-android
+$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-debug \
+  target/aarch64-linux-android/release/libpdg2pdf_djvu.so
+cp target/aarch64-linux-android/release/libpdg2pdf_djvu.so \
+   ../../pdg2pdf-android/app/src/main/jniLibs/arm64-v8a/
+```
+
+桌面侧跑引擎测试也想用内置解码器，就别加 `--target`，直接 `cargo build --release`，把 `target/release/libpdg2pdf_djvu.so` 拷到 `pdg2pdf/` 下即可（ctypes 会自己找到）。导出符号、PNM 格式约定与校验数据见 [native/djvu-decoder/README.md](../native/djvu-decoder/README.md)。
+
+**注意**：`pdg2pdf-android` 的 gradle 同步任务只拷 `*.py`，不拷 `.so`。换了引擎目录里的 Python 文件不影响 jniLibs；反之改了 `converter.py` 的 DjVu 分支要确认库还在 `jniLibs/arm64-v8a/`。
+
 ## Release 签名
 
 仓库里不带任何 keystore（`.gitignore` 里挡了 `*.jks/*.keystore/*.p12`）。自己发版：
@@ -107,4 +129,5 @@ android {
 | `could not find symbol R.id.xxx` | 布局 id 拼错或没写 `@+id/` |
 | `Chaquopy: pip install failed` | 网络或缺少 wheel；看 `build/python` 下的日志 |
 | `libpdg57f10.so not found` | `jniLibs/arm64-v8a/` 里没有 `.so`，或 ABI 过滤把 arm64 排除了 |
+| 装到手机后转整本 DjVu 的书报「没有可用的 DjVu 解码器」 | `jniLibs/arm64-v8a/libpdg2pdf_djvu.so` 缺失，或 `abiFilters` 没带 arm64-v8a；重编见上一节 |
 | APK 装到手机后闪退（无 Python） | 设备不是 arm64，或 Chaquopy 的 `abiFilters` 与设备不匹配 |
