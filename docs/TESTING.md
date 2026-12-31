@@ -2,7 +2,7 @@
 
 这个项目的规矩：**没有测试的修复不算修复**。三类测试各管一段，都能在普通开发机上跑，不需要真机。
 
-## 1. Python 引擎（95 个用例）
+## 1. Python 引擎（124 个收集用例：123 passed / 1 skipped）
 
 ```bash
 cd pdg2pdf
@@ -22,6 +22,7 @@ sudo apt-get install -y djvulibre-bin
 | `test_converter.py` | 页序、元数据、密码命中、PDF 结构 |
 | `test_blank_pages.py` | `_is_blank_data()` 四种输入；整包空白时的报错文案不含 `unrecognized` |
 | `test_pnm_bitonal.py` | P4 → 1bpc 直通：位语义取反、位序不镜像、行尾补白、页尺寸换算、截断/非 PBM 拒绝 |
+| `test_pnm_flip.py` | 24 位彩色 DjVu 的 P5/P6 行翻转、P6 R/B 交换、16 位采样、注释与截断数据保护、非目标页型门控 |
 | `test_djvunative.py` | 内置 DjVu 解码器：加载状态可解释、尺寸与容器一致、文字页给 P4、坏数据抛 `RuntimeError` 不崩、与 `ddjvu` 逐像素比对 |
 | 其余 | AES-CTR / ZipCrypto、TIFF 回退、命名规则 |
 

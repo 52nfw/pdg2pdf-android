@@ -147,7 +147,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 | 层 | 命令 | 现状 |
 |---|---|---|
-| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 95 passed |
+| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 123 passed / 1 skipped |
 | Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / VersionTagTest / ScanGuardTest / DocumentIdsTest / ReleaseNotesTest` | 27/27 · 11/11 · 13/13 · 5/5 · 36/36 |
 
 跑 Python 那套要先有两个桌面 `.so`：`libpdg57f10.so`（`gcc -O2 -shared -fPIC -o pdg2pdf/libpdg57f10.so native/pdg57f10/*.c -lm`）和 `libpdg2pdf_djvu.so`（`cd native/djvu-decoder && cargo build --release && cp target/release/libpdg2pdf_djvu.so ../../pdg2pdf/`）。缺了它们，AES 与 DjVu 两组用例会 skip，不是失败。
@@ -241,7 +241,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 **想法是人出的。** 要解决什么问题、读秀的包到底长什么样、无损优先还是省体积优先、密码该怎么找、界面上该有几颗按钮、哪句报错值得说人话——这些判断来自一个天天用这工具的人，是在几十本真书、几百次失败里磨出来的，不是让模型自由发挥。
 
-**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 95 条引擎测试和 92 条纯 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
+**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 124 个 Python 收集用例（123 通过、1 个按环境跳过）和 92 条纯 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
 
 **所以：** 如果你的组织、项目或个人原则不接受 AI 参与创作，这个工具就不适合你。不用勉强，桌面端的 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 很好用，自己重写一个也很好。我们不会为了讨好谁而谎称"纯手工打磨"。
 

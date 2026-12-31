@@ -2676,6 +2676,22 @@ def _xy_decoder_type10(header: bytearray) -> tuple[int, int]:
 
 
 
+def _pdg_bit_depth(raw: bytes) -> int:
+
+    """PDG 头部偏移 20 处的低字节是每像素位深（1=二值黑白，24=彩色/灰度）。
+
+    超星把彩色页做成 24 位、二值页做成 1 位；两者的图像行序约定不同
+    （见 converter._flip_pnm_rows），所以引擎需要读这个字段来分流。
+    不是 PDG 容器（长度不足或没有 "HH" 魔数）时返回 0，调用方按"未知"处理。
+    """
+
+    if len(raw) < 21 or raw[0:2] != b"HH":
+
+        return 0
+
+    return raw[20]
+
+
 def _decode_size_for_pdg(raw: bytes) -> tuple[int, int]:
 
     if len(raw) < 140 or raw[0:2] != b"HH":

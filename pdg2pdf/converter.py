@@ -804,9 +804,168 @@ def _failure_summary(warnings: list[str], details: str) -> str:
     return f"No pages could be converted. {details}" if details else "No pages could be converted"
 
 
+def _should_flip_pdg_rows(raw: bytes, kind: str) -> bool:
+
+    """是否需要把这一页的行序翻正。
+
+    只对"24 位 PDG 页 + DjVu 渲染出来的 P5/P6"生效，两个条件缺一不可：
+
+    - 24 位是超星"彩色版(快速版)DjVu"的标志，这类页的 IW44 平面自下而上写；
+    - 但 24 位的 PDG 里也可能是 JPEG/BMP/PNG（例如 tests/test_data/000005.pdg，
+      24 位彩色漫画页，载荷是 JPEG，方向本来就是正的），这些一律不翻。
+
+    二值页(1 位)永远不翻，否则正文会整体倒过来。
+    """
+
+    if kind != "pnm":
+
+        return False
+
+    return decoder._pdg_bit_depth(raw) == 24
+
+
+def _flip_pnm_rows(data: bytes) -> bytes:
+
+    """把 P5/P6(PNM) 的行序上下翻转，头部原样保留。
+
+    为什么需要它：超星"彩色版(快速版)DjVu"里的 IW44 图像平面是自下而上写进去的
+    （row 0 是页面最底行），而同一本书里的二值页(Sjbz)是自上而下。实测 10476343.zip
+    的封面 cov001 与 fow001-008 共 9 页全部是"精确的上下镜像"（左右顺序不变、字形不镜像），
+    这种形态不可能是把纸放反了扫出来的，只能是编码时的行序约定；DjVuLibre 参考实现
+    （本机自编译 3.5.28 的 ddjvuapi）与内置 djvu-rs 解码器的输出逐像素完全一致，
+    因此翻转只能由调用方补：读取到 24 位 PDG 页时翻一次，输出才是阅读方向。
+
+    非 PNM 数据、头部损坏、栅格被截断三种情况都原样返回，不做猜测。
+    """
+
+    if len(data) < 3 or data[0:1] != b"P" or data[1:2] not in (b"5", b"6"):
+
+        return data
+
+    tokens: list[int] = []
+
+    pos = 2
+
+    while len(tokens) < 3:
+
+        while pos < len(data) and data[pos] in b" \t\r\n\x0b\x0c":
+
+            pos += 1
+
+        if pos < len(data) and data[pos] == 0x23:  # '#': PNM 注释，官方允许出现在头部
+
+            while pos < len(data) and data[pos] not in b"\r\n":
+
+                pos += 1
+
+            continue
+
+        start = pos
+
+        while pos < len(data) and data[pos] not in b" \t\r\n\x0b\x0c":
+
+            pos += 1
+
+        if start == pos:
+
+            return data
+
+        try:
+
+            tokens.append(int(data[start:pos]))
+
+        except ValueError:
+
+            return data
+
+    width, height, maxval = tokens
+
+    if width <= 0 or height <= 0 or maxval <= 0:
+
+        return data
+
+    channels = 3 if data[1:2] == b"6" else 1
+
+    sample_bytes = 2 if maxval > 255 else 1
+
+    header_end = pos + 1  # maxval 之后必须有一个空白字符，栅格从下一个字节开始
+
+    stride = width * channels * sample_bytes
+
+    raster = data[header_end:]
+
+    if len(raster) < stride * height:
+
+        return data
+
+    flipped = b"".join(raster[i * stride:(i + 1) * stride] for i in range(height - 1, -1, -1))
+
+    tail = raster[stride * height:]
+
+    return data[:header_end] + flipped + tail
+
+
+def _swap_pnm_rb(data: bytes) -> bytes:
+    """交换 P6 彩色 PNM 每个像素的 R/B 采样（BGR→RGB），头部原样保留。
+
+    只处理 P6；P5/P4（灰度/二值）、非 PNM、头部损坏或栅格截断一律原样返回。
+    支持 8 位与 16 位采样（内置解码器固定输出 8 位，16 位仅为健壮性）。
+    """
+
+    if len(data) < 3 or data[0:2] != b"P6":
+        return data
+
+    tokens: list[int] = []
+    pos = 2
+    while len(tokens) < 3:
+        while pos < len(data) and data[pos] in b" \t\r\n\x0b\x0c":
+            pos += 1
+        if pos < len(data) and data[pos] == 0x23:
+            while pos < len(data) and data[pos] not in b"\r\n":
+                pos += 1
+            continue
+        start = pos
+        while pos < len(data) and data[pos] not in b" \t\r\n\x0b\x0c":
+            pos += 1
+        if start == pos:
+            return data
+        try:
+            tokens.append(int(data[start:pos]))
+        except ValueError:
+            return data
+
+    width, height, maxval = tokens
+    if width <= 0 or height <= 0 or maxval <= 0 or maxval > 65535:
+        return data
+
+    sample_bytes = 2 if maxval > 255 else 1
+    pixel_bytes = 3 * sample_bytes
+    header_end = pos + 1
+    stride = width * pixel_bytes
+    raster_len = stride * height
+    raster = data[header_end:]
+    if len(raster) < raster_len:
+        return data
+
+    buf = bytearray(raster[:raster_len])
+    if sample_bytes == 1:
+        for i in range(0, raster_len, 3):
+            buf[i], buf[i + 2] = buf[i + 2], buf[i]
+    else:
+        # 16 位采样：R 与 B 各占 2 字节，整体交换两个采样
+        for i in range(0, raster_len, pixel_bytes):
+            r0, r1 = buf[i], buf[i + 1]
+            b0, b1 = buf[i + 4], buf[i + 5]
+            buf[i], buf[i + 1] = b0, b1
+            buf[i + 4], buf[i + 5] = r0, r1
+
+    return data[:header_end] + bytes(buf) + raster[raster_len:]
+
+
 def _render_pdg(name: str, raw: bytes) -> tuple[bytes, str, dict | None]:
     width, height = decoder._decode_size_for_pdg(raw)
     decoded, kind, hint = decoder.pdg_decode_lossless_bytes(raw, width, height)
+    native_rendered = False
     if kind == "djvu":
         # 先试随包分发的内置解码器（djvu-rs，MIT）：桌面和安卓走同一条路，
         # 用户不需要再装 DjVuLibre。装不了（架构不符/文件缺失）才退回外部 ddjvu。
@@ -819,6 +978,7 @@ def _render_pdg(name: str, raw: bytes) -> tuple[bytes, str, dict | None]:
             else:
                 hint = {"width": hint_w, "height": hint_h, "dpi": hint_dpi} if hint_w and hint_h else None
                 kind = "pnm"
+                native_rendered = True
         if kind == "djvu":
             executable = _ddjvu_executable()
             if not executable:
@@ -834,6 +994,19 @@ def _render_pdg(name: str, raw: bytes) -> tuple[bytes, str, dict | None]:
             if proc.returncode:
                 raise RuntimeError(f"ddjvu could not render {name}: {proc.stderr.decode(errors='replace').strip()}")
             decoded, kind, hint = proc.stdout, "pnm", None
+    if _should_flip_pdg_rows(raw, kind):
+
+        # 24 位页 = 超星彩色版(快速版)DjVu：数据行序自下而上，需要翻回阅读方向。
+        # 1 位页(二值 Sjbz)不做任何处理，否则会把本来正的正文页翻倒。
+        decoded = _flip_pnm_rows(decoded)
+
+        # 内置 djvu-rs 路径下，IW44 彩色平面解出的三字节顺序是 B,G,R（与
+        # ShadowPress pdg-codec 独立实现的结论一致：Windows DIB 自底向上 + BGR），
+        # 直接按 P6 的 RGB 写出会导致红蓝互换（蓝天变橙、红砖变青）。
+        # 仅内置渲染器需要交换；外部 ddjvu 回退输出的是标准 RGB，不能再换。
+        if native_rendered:
+            decoded = _swap_pnm_rb(decoded)
+
     if kind is None:
         type_byte = raw[15] if len(raw) > 15 else 0
         raise RuntimeError(f"Unsupported or encrypted PDG variant in {name} (type 0x{type_byte:02x})")
