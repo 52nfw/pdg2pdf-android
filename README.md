@@ -37,7 +37,7 @@
 
 - **无损优先**。单色扫描页本来就是 1-bit 位图，直接按 CCITT G4 / Flate 塞进 PDF；彩色页把原 JPEG 流原样搬进去。不二次编码 = 字不糊、体积不膨胀。
 - **密码不是玄学**。内置 61,366 条读秀密码，按实际命中频率排序；ZipCrypto 与 WinZip AES-128/192/256 都支持，AES 走 PBKDF2-SHA1 校验，密码对不对一试便知。
-- **转换不联网**。没有账号、没有上传、没有统计，断网、飞行模式一样转。1.23.0 起多了一个「检查更新」，只在启动时问一次 GitHub 版本号，设置里可关；关掉后 App 一个请求都不发。1.25.1 起，有新版本时弹窗正文直接显示**该版本 Release 里写的更新日志原文**。
+- **转换链路不联网**。没有账号、没有上传、没有统计，断网、飞行模式一样转。1.23.0 起仅有可选的「检查更新」访问 GitHub Releases，读取版本号和 Release 说明，设置里可关；关掉后 App 不主动发起更新请求。
 - **文件名不会退化成 `input.pdf`**。包名是下载器自动起的那种（`input`、`download`、`新建文件夹`、纯数字 SS 号）时，会去包里找真书名；找不到就老实退回包名，不自己编。
 - **DjVu 页自己解，不指望外部程序**。有些超星包的页面其实是 DjVu（`HH` 容器里塞 `AT&TFORM…DJVU`），旧版只会去调 `ddjvu`，手机上必然 0 页。1.26.0 起随包带 `libpdg2pdf_djvu.so`（Rust，`djvu-rs`，MIT），295 页真实样本与 DjVuLibre 逐页比对 295/295 像素一致；黑白页按 1bpc 直通，体积还小了两成。
 - **说人话的错误**。整包都是 0xFF 的「壳包」会直接告诉你"这个包没有正文"，而不是刷 383 行 `Skipped unrecognized file`。
@@ -48,17 +48,17 @@
 
 | 能力 | 说明 |
 |---|---|
-| 三种输入 | 压缩包 / 文件夹（可选递归 25 层）/ 单页 |
-| 密码 | 内置 61,366 条，自动尝试；支持自定义密码表；「快速模式」只试前 1,285 条高频密码 |
+| 输入识别 | ZIP/UVZ/本质为 ZIP 的 CBZ、文件夹、单个 PDG/图片/简单 PDF；7z/RAR/CBR/GZIP/PDZ/EPUB/Office 等会明确提示“暂不支持或需先解包”，不会伪装成可转换 |
+| 密码 | 内置 61,366 条，自选 TXT 与手动密码合并去重；UTF-8/GBK/Big5 字节候选；「快速模式」只试前 1,285 条高频密码 |
 | 页面类型 | 57F10、00H、02H 双色页；10H、6xH 等彩色页；TIFF 兜底（G4 零重编码、LZW/PackBits 解码）；DjVu 载荷页（JB2 文字层 + IW44 背景层，1.26.0 起内置解码器直解） |
 | 元数据 | 书名 / 作者 / 出版社 / 出版日期 / ISBN / SS 号 / 中图分类，来自 `bookinfo.dat` 或 `meta.xml` |
 | 书签 | 优先读 `bookcontents.dat`（十进制页码 + 层级码）；包内没有目录时按页兜底生成「第 N 页」，首末页命名封面 / 封底 |
 | 排版 | 全书统一页宽，等比缩放，不裁字 |
-| 批量 | 多包串行；失败清单（书名 + 原因）；转换日志（最近 30 条，可导出 jsonl） |
-| 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`（6 小时）+ 转换线程提到前台优先级；可选忽略电池优化，息屏不降速 |
+| 批量与诊断 | 多包串行；失败清单（书名 + 原因）；最近 30 次转换保存在本机，可在「日志与诊断」中筛选、复制、导出 TXT 或清空 |
+| 后台 | 前台服务 + `PARTIAL_WAKE_LOCK`（6 小时）+ 转换线程提到前台优先级；可申请忽略电池优化，但不保证所有 ROM 息屏后完全不降频 |
 | 命名 | 三级取名：包名 → 包内唯一顶层目录名 → bookinfo 书名 → 包名兜底；另有自定义模板（见下表） |
-| 界面 | 左边缘滑入侧边栏（设置 / 使用教程 / 常见问题 / 检查更新 ｜ 导出日志 / 开源地址 / 关于）；设置项即时保存（手势返回也不丢） |
-| 内置文档 | 侧边栏「使用教程」「常见问题」是两个独立页面（`guide.html` / `faq.html`），与仓库 `docs/GUIDE.md` 同源生成 |
+| 界面 | 左边缘滑入侧边栏：设置 / 使用教程 / 常见问题 / 检查更新 / 日志与诊断 / 开源地址 / 关于；设置项即时保存（手势返回也不丢） |
+| 内置文档 | 侧边栏「使用教程」「常见问题」是两个独立页面（`guide.html` / `faq.html`），由 `tools/build_guide.py` 与 `docs/GUIDE.md` 同源生成 |
 | 更新 | 启动时静默问一次 GitHub Releases，有新版本在侧边栏亮红点；点开后弹窗正文就是该版 Release 里的更新日志原文（带发布日期），按钮「去下载」/「以后再说」，**不强制更新** |
 
 命名模板可用字段：`{title}` `{author}` `{publisher}` `{pubdate}` `{isbn}` `{ssid}` `{pages}` `{clc}`（默认模板 `{title}_{author}`，不带页数尾巴）
@@ -108,9 +108,9 @@ App 侧边栏有 **使用教程** 与 **常见问题** 两个入口，**各自�
 
 | 节 | 你会在这里找到 |
 |---|---|
-| 一分钟上手 | 三步走完，含"第一次安装被拦"的处理 |
-| 支持的输入 | 四种喂法、超星命名族排序规则（`cov001` → `!00001` → `fow` → 正文 → `bak/leg/dir` → `bac001`） |
-| 密码是怎么试出来的 | 六步尝试顺序、ZipCrypto 与 AES 各自怎么判对错、自定义密码表格式 |
+| 一分钟上手 | 三步走完，含“第一次安装被拦”的处理 |
+| 支持的输入 | 压缩包、文件夹、单文件入口，以及超星命名族排序规则（`cov001` → `!00001` → `fow` → 正文 → `bok/leg/dir` → `bac001`） |
+| 密码是怎么试出来的 | 手动/内置/自选表的合并顺序、UTF-8/GBK/Big5 编码候选、ZipCrypto 与 AES 校验方式、自选密码表格式 |
 | 输出在哪、文件叫什么 | 三级取名规则、被判为"没信息量"的完整名单、8 个模板变量 |
 | 书签是怎么来的 | `bookcontents.dat` 解析规则、包内无目录时的兜底、判错会怎样 |
 | 批量转换与后台运行 | 为什么是串行、前台服务 + 唤醒锁 + 线程优先级三件套 |
@@ -122,13 +122,13 @@ App 侧边栏有 **使用教程** 与 **常见问题** 两个入口，**各自�
 | 隐私 | 到底有没有联网（转换链路 100% 离线） |
 | 出问题怎么反馈 | 需要带什么信息才能定位 |
 
-常见问题一页 8 条：能不能转 DJVU/PDF/EPUB、为什么不支持 x86/32 位/iOS、为什么是串行、能转非扫描书吗、以前为什么出 `input.pdf`、怎么彻底关掉联网、升级会不会丢设置、侧边栏红点是否必须更新；末尾附"还得不到答案"的三步排查（对文案 → 导日志 → 提 issue）。
+常见问题覆盖 DJVU/PDF/EPUB 等输入边界、架构支持、串行队列、非扫描文档、`input.pdf` 命名、关闭更新检查、升级保留设置和更新红点；末尾附“对照错误文案 → 查看/导出诊断日志 → 提 issue”的排查路径。条目数量以 `tools/build_guide.py` 生成结果为准，避免文档数字再次漂移。
 
 ## 快速开始
 
 1. 到 [Releases](https://github.com/52nfw/pdg2pdf-android/releases/latest) 下载 `pdg2pdf-android-vX.Y.Z-arm64-debug.apk`
 2. 手机上允许「安装未知来源应用」
-3. 打开 → 「选择书源」→ 选压缩包 / 文件夹 → 「开始转换」
+3. 打开后在首页选择「压缩包」「文件夹」或「单文件」，再点「开始转换」
 4. 默认输出到 `下载/PDG2PDF`，可在设置里改
 
 装不上、转不动、密码试不出来？先看 App 里侧边栏的「常见问题」，或 [docs/GUIDE.md](docs/GUIDE.md)。
@@ -147,7 +147,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 | 层 | 命令 | 现状 |
 |---|---|---|
-| Python 引擎（仓库根目录执行） | `PYTHONPATH=. python3 -m pytest -q pdg2pdf/tests` | 133 passed / 1 skipped |
+| Python 引擎（仓库根目录执行） | `PYTHONPATH=. python3 -m pytest -q pdg2pdf/tests` | 137 passed / 1 skipped |
 | Java 纯逻辑与文案契约（host JVM） | `javac` + `java DocumentIdsTest / NameRulesTest / ReleaseNotesTest / ScanGuardTest / VersionTagTest / DiagnosticLogTest / ContentCopyTest` | 5/5 · 27/27 · 36/36 · 13/13 · 11/11 · 34/34 · 32/32 |
 
 跑 Python 那套要先有两个桌面 `.so`：`libpdg57f10.so`（`gcc -O2 -shared -fPIC -o pdg2pdf/libpdg57f10.so native/pdg57f10/*.c -lm`）和 `libpdg2pdf_djvu.so`（`cd native/djvu-decoder && cargo build --release && cp target/release/libpdg2pdf_djvu.so ../../pdg2pdf/`）。缺了它们，AES 与 DjVu 两组用例会 skip，不是失败。
@@ -242,7 +242,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 **想法是人出的。** 要解决什么问题、读秀的包到底长什么样、无损优先还是省体积优先、密码该怎么找、界面上该有几颗按钮、哪句报错值得说人话——这些判断来自一个天天用这工具的人，是在几十本真书、几百次失败里磨出来的，不是让模型自由发挥。
 
-**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。发布前主机测试为 Python 133 项通过、1 项按环境跳过，Java/文案契约 158 项通过；这些自动化用例能锁住已复现的问题，但不能替代真机 SAF、系统分享和厂商后台策略验收。
+**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。当前主机测试为 Python 137 项通过、1 项按环境跳过，Java/文案契约 158 项通过；这些自动化用例能锁住已复现的问题，但不能替代真机 SAF、系统分享和厂商后台策略验收。
 
 **所以：** 如果你的组织、项目或个人原则不接受 AI 参与创作，这个工具就不适合你。不用勉强，桌面端的 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 很好用，自己重写一个也很好。我们不会为了讨好谁而谎称"纯手工打磨"。
 
@@ -261,10 +261,11 @@ Chaoxing / Duxiu ("读秀") exports scanned books as `PDG` page files, readable 
 
 - Input: `.zip` / `.uvz` / `.cbz` (encrypted or not), a folder of `.pdg` files (recursive up to 25 levels), or a single page
 - Lossless by default: 1-bit scans are embedded as CCITT G4 / Flate, color pages keep their original JPEG stream — no re-encoding, no blurred text
-- Ships with a 61,366-entry password list (ZipCrypto + WinZip AES-128/192/256), tried locally; the conversion pipeline makes no network calls at all. Since 1.23.0 the app requests `INTERNET` for one thing only — an optional update check against `api.github.com` (off switch in Settings → 更新)
+- Ships with a 61,366-entry password list (ZipCrypto + WinZip AES-128/192/256), custom TXT and manual passwords, and UTF-8/GBK/Big5 byte candidates; conversion itself is local. Since 1.23.0 the app requests `INTERNET` only for an optional GitHub release update check (off switch in Settings → 更新)
 - Output names never degrade to `input.pdf`: package name → single top-level folder → `bookinfo.dat` title → package name as the last resort
-- Batch queue, foreground service so it keeps converting in the background, bookmarks from `bookcontents.dat`, metadata, filename templates
-- Built-in offline manual inside the app (tutorial + FAQ), generated from the same source as `docs/GUIDE.md`
+- Batch queue, foreground service, bookmarks from `bookcontents.dat`, metadata and filename templates
+- Input sniffing gives actionable Chinese messages for unsupported 7z/RAR/CBR/GZIP/PDZ/EPUB/Office containers; an in-app diagnostic log viewer supports filtering, copy/export and clearing the last 30 conversion records
+- Built-in offline manual (tutorial + FAQ), generated from `tools/build_guide.py` into the app assets and `docs/GUIDE.md`
 - Some Chaoxing packages store DjVu payloads inside `.pdg` files. Since 1.26.0 a DjVu decoder ships with the APK (`libpdg2pdf_djvu.so`, Rust, `djvu-rs`, MIT — 295/295 pages pixel-identical to DjVuLibre), so those books convert offline on the phone instead of failing with `No pages could be converted`
 - Architecture: Java UI → Chaquopy (CPython 3.12) → Python engine → native decoders (`libpdg57f10.so` for PDG bit planes, `libpdg2pdf_djvu.so` for DjVu payloads, both arm64)
 

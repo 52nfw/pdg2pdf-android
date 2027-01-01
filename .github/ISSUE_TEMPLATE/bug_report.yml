@@ -1,25 +1,26 @@
 name: 🐞 转换失败 / Bug 报告
-description: 转不出来、崩了、结果不对，用这个
+description: 转不出来、崩溃、结果错误或 UI 异常时使用
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        感谢反馈。请尽量填完整 —— 缺版本号和报错原文的 issue 基本查不下去。
+        感谢反馈。请尽量填写完整；缺少版本、输入类型和报错/诊断信息时很难定位。
+        请勿直接填写真实密码；诊断报告可能包含书名或文件名，公开发送前可打码。
   - type: input
     id: version
     attributes:
       label: App 版本
-      description: 「关于与开源许可」页第一行，或 APK 文件名里的版本号
-      placeholder: 1.19.6
+      description: 侧边栏版本行、关于页或 APK 文件名中的版本号/versionCode
+      placeholder: 1.27.0 (48)
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: 手机型号与系统版本
-      placeholder: 小米 14 / Android 14
+      label: 手机型号、系统版本与 ABI
+      placeholder: 小米 23049RAD8C / Android 15 / arm64-v8a
     validations:
       required: true
   - type: dropdown
@@ -28,30 +29,46 @@ body:
       label: 输入形式
       options:
         - ZIP / UVZ / CBZ 压缩包
-        - 文件夹（含子文件夹）
-        - 单个 PDG
+        - 文件夹（含或不含子文件夹）
+        - 单个 PDG / 图片 / PDF
+        - 7z / RAR / CBR / GZIP / TAR（当前仅识别提示）
+        - EPUB / Office / APK / 其他 ZIP 结构文件
         - 其他
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
-      label: 具体现象
-      description: 报错原文请原样粘贴（不要截图代替文字，方便搜索）
+      label: 具体现象与复现步骤
+      description: 请描述点了什么、期望结果和实际结果；报错原文尽量粘贴文本，不要只发截图。
       placeholder: |
-        点了开始转换后弹窗：
-        RuntimeError: ...
+        1. 选择 ...
+        2. 点击开始转换
+        3. 弹窗显示：...
     validations:
       required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: 日志与诊断报告
+      description: 从「侧边栏 → 日志与诊断」筛选失败/警告记录，复制报告或导出 TXT 后粘贴关键内容。不要填写密码原文。
+      placeholder: |
+        App: 1.27.0
+        Android: ...
+        input_pages=... valid_pages=... skipped=...
+        Error: ...
+    validations:
+      required: false
   - type: textarea
     id: sample
     attributes:
       label: 样本包信息
-      description: 包名（可打码末尾）、页数、是否加密。能附脱敏样本最有效
+      description: 包名可打码末尾；填写页数、加密类型、密码表来源、是否能稳定复现。脱敏小样本比整本书更适合附件。
       placeholder: |
         包名：XXXXXXXX_15157201.zip
         页数：383
-        加密：是（内置密码表命中）
+        加密：ZipCrypto / WinZip AES / 无加密
+        密码来源：内置表 / 自选 TXT / 手动密码 / 无
     validations:
       required: false
   - type: checkboxes
@@ -59,7 +76,7 @@ body:
     attributes:
       label: 确认
       options:
-        - label: 我已在 Issues 里搜过，没有重复
+        - label: 我已搜索现有 Issues，没有重复报告。
           required: true
-        - label: 我确认所转换的文件我有权使用
+        - label: 我确认所转换的文件和样本来源合法，且不包含密码原文或不愿公开的个人路径。
           required: true

@@ -57,16 +57,16 @@ unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
 
 **3. 引擎源码同步（`syncPdg2pdfEngine`）**
 
-`pdg2pdf-android/app/src/main/python/pdg2pdf/` 是**构建时从 `../pdg2pdf/pdg2pdf/` 同步进来的副本**：
+`app/src/main/python/pdg2pdf/` 是**构建时从仓库根目录 `pdg2pdf/` 同步进来的副本**。Gradle 工程根目录是 `pdg2pdf-android/`，因此相对路径为 `../pdg2pdf`：
 
 ```kotlin
-val upstreamPython = rootProject.file("../pdg2pdf/pdg2pdf")
+val upstreamPython = rootProject.file("../pdg2pdf")
 val syncPdg2pdfEngine = tasks.register<Sync>("syncPdg2pdfEngine") { ... }
 ```
 
-- 仓库必须保持 `pdg2pdf/` 与 `pdg2pdf-android/` **平级**，否则同步任务静默不执行（`onlyIf { upstreamPython.isDirectory }`），你会得到一个用旧引擎的 APK。
-- 想改引擎，改 `pdg2pdf/pdg2pdf/`；直接改 android 里的副本，下次构建就被覆盖。
-- 这个任务的由来是一次真实事故：改了引擎却没进包，测了半天以为是解码问题。
+- 仓库结构必须保持为 Git 根目录下 `pdg2pdf/` 与 `pdg2pdf-android/` 两个平级目录；路径不存在时同步任务会按 `onlyIf` 跳过，可能把旧 Python 副本打进 APK。
+- 日常修改应改根目录 `pdg2pdf/`；若构建环境跳过同步或需要立即核对，手动比较/复制 `*.py` 与 `*.txt` 到 `app/src/main/python/pdg2pdf/`。
+- 这个任务的由来是一次真实事故：改了引擎却没进包，测了半天以为是解码问题。发布前仍应解压 APK 内 `assets/chaquopy/app.imy`，确认新增模块和符号已编译进包。
 
 ## 重新编译 C 解码器
 

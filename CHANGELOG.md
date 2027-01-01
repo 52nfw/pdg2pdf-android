@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 文档与工程一致性
+
+- 修正 GitHub 首页、安全说明、贡献指南、PR/Issue 模板、架构说明和构建文档中的过时描述：默认输出目录、`INTERNET`/更新检查、日志入口、密码编码、输入格式边界、Python 目录结构与主机测试命令。
+- 修正 `syncPdg2pdfEngine` 的 Python 源目录：Gradle 工程根为 `pdg2pdf-android/`，真实扁平包目录是 `../pdg2pdf`，原 `../pdg2pdf/pdg2pdf` 不存在会导致同步任务被跳过。
+- 新增 `test_repository_docs.py`，覆盖关键 GitHub 文档口径、Gradle 同步路径和根 Python 包/APK 内置副本一致性；Python 用例变为 137 passed / 1 skipped。
+
+### 计划中
+
 - 转换队列的暂停 / 继续
 - SAF 目录的持久授权，避免每次重选
 - 英文界面

@@ -32,7 +32,7 @@ android {
 }
 
 // 构建前把桌面版引擎源码同步进 APK：避免改了 pdg2pdf/ 却没进包（v1.12 就栽在这上面）
-val upstreamPython = rootProject.file("../pdg2pdf/pdg2pdf")
+val upstreamPython = rootProject.file("../pdg2pdf")
 val syncPdg2pdfEngine = tasks.register<Sync>("syncPdg2pdfEngine") {
     onlyIf { upstreamPython.isDirectory }
     from(upstreamPython) { include("*.py"); include("*.txt") }

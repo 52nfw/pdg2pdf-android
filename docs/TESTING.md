@@ -2,7 +2,7 @@
 
 这个项目的规矩：**没有测试的修复不算修复**。三类测试各管一段，都能在普通开发机上跑，不需要真机。
 
-## 1. Python 引擎（134 个收集用例：133 passed / 1 skipped）
+## 1. Python 引擎（138 个收集用例：137 passed / 1 skipped）
 
 以下命令从仓库根目录执行；`pdg2pdf/` 本身是 Python 包，测试按 `from pdg2pdf...` 导入：
 
@@ -25,6 +25,8 @@ sudo apt-get install -y djvulibre-bin
 | `test_pnm_bitonal.py` | P4 → 1bpc 直通：位语义取反、位序不镜像、行尾补白、页尺寸换算、截断/非 PBM 拒绝 |
 | `test_pnm_flip.py` | 24 位彩色 DjVu 的 P5/P6 行翻转、P6 R/B 交换、16 位采样、注释与截断数据保护、非目标页型门控 |
 | `test_djvunative.py` | 内置 DjVu 解码器：加载状态可解释、尺寸与容器一致、文字页给 P4、坏数据抛 `RuntimeError` 不崩、与 `ddjvu` 逐像素比对 |
+| `test_intake.py` | 容器识别、非书籍 ZIP 分类、密码表编码、UTF-8/GBK/Big5 候选和数字缺页检测 |
+| `test_repository_docs.py` | GitHub 文档/安全说明/贡献模板/Gradle 同步路径与 Python 双份副本一致性 |
 | 其余 | AES-CTR / ZipCrypto、TIFF 回退、命名规则 |
 
 如果要验证原生路径，把 `.so` 指过去（仓库不跟桌面 `.so`，两个都得自己编一次）：
@@ -97,7 +99,7 @@ done
 - [ ] 侧边栏 / 关于页的 GitHub 入口 → 都能打开仓库
 - [ ] 版权行居中、点击无跳转
 
-发布前主机测试合计 **291 项通过**（Python 133 项 + Java/文案契约 158 项），另有 Python 1 项按原生库/外部工具环境跳过；徽章 `tests: 291 passing` 对应这个口径。真机 UI、SAF 和系统分享仍需按上面的手工清单验证，主机测试不能替代真机验收。
+当前主机测试合计 **295 项通过**（Python 137 项 + Java/文案契约 158 项），另有 Python 1 项按原生库/外部工具环境跳过；徽章 `tests: 295 passing` 对应这个口径。真机 UI、SAF 和系统分享仍需按上面的手工清单验证，主机测试不能替代真机验收。
 
 ## 加测试的姿势
 
