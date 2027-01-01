@@ -44,6 +44,12 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
+        <activity
+            android:name=".LogViewerActivity"
+            android:exported="false"
+            android:label="日志与诊断"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
         <service
             android:name=".ConvertService"
             android:exported="false"

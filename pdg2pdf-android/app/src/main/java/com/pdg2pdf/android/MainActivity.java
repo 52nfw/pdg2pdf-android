@@ -653,6 +653,7 @@ public class MainActivity extends Activity {
         busy = true;
         updateStartButton();
         tvLog.setText("");
+        progress.setVisibility(View.VISIBLE);
         progress.setProgress(0);
         tvStatus.setText("准备中…");
         startConvertService();
@@ -680,6 +681,15 @@ public class MainActivity extends Activity {
             File outputFile = new File(cache, "output.pdf");
             File passwordFile = null;
             long prepareMs = 0;
+            long convertMs = 0;
+            long saveMs = 0;
+            long sourceSize = 0;
+            String phase = "prepare";
+            final long totalStart = System.currentTimeMillis();
+            final JSONObject logContext = DiagnosticLog.context();
+            DiagnosticLog.put(logContext, "source_kind", sourceKindLabel(kind));
+            DiagnosticLog.put(logContext, "output_target", outputTreeUri == null ? "media_store_downloads" : "saf_tree");
+            DiagnosticLog.put(logContext, "options", conversionOptionsJson(passwordUri != null));
             if (stateFile.exists() && !stateFile.delete()) {
                 Log.w(TAG, "旧进度文件删除失败");
             }
@@ -718,6 +728,9 @@ public class MainActivity extends Activity {
                 }
 
                 prepareMs = System.currentTimeMillis() - prepareStart;
+                sourceSize = source != null && source.isFile() ? source.length() : 0;
+                phase = "convert";
+                long convertStart = System.currentTimeMillis();
                 runOnUiThread(() -> tvStatus.setText("正在解码页面…"));
                 if (!Python.isStarted()) {
                     Python.start(new AndroidPlatform(getApplicationContext()));
@@ -740,13 +753,18 @@ public class MainActivity extends Activity {
                         prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false),
                         (prefs.getBoolean(SettingsActivity.KEY_AUTO_BOOKMARKS, true) ? 1 : 0));
 
+                convertMs = System.currentTimeMillis() - convertStart;
                 final long engineMs = System.currentTimeMillis() - prepareStart - prepareMs;
                 String jsonResult = result == null ? "{}" : result.toString();
+                phase = "save";
+                long saveStart = System.currentTimeMillis();
                 runOnUiThread(() -> tvStatus.setText("正在写入 PDF…"));
                 final String baseName = safeFileName(outputBaseName(jsonResult, title));
                 Uri dstUri = createTargetDocument(baseName);
                 lastOutputUri = dstUri;
                 copyFileToUri(outputFile, dstUri);
+                saveMs = System.currentTimeMillis() - saveStart;
+                phase = "done";
                 if (outputTreeUri == null && mediaStoreAvailable()) {
                     ContentValues done = new ContentValues();
                     done.put(MediaStore.Downloads.IS_PENDING, 0);
@@ -762,9 +780,14 @@ public class MainActivity extends Activity {
                     deleteSourceDocument(srcUri, title);
                 }
                 final long prepareFinal = prepareMs;
-                appendLog(logLine(baseName, parseInt(json, "page_count"),
-                        parseDouble(json, "seconds"), parseString(json, "engine"), "ok",
-                        parseWarnings(json)));
+                DiagnosticLog.put(logContext, "phase", phase);
+                DiagnosticLog.put(logContext, "source_size_bytes", sourceSize);
+                DiagnosticLog.put(logContext, "output_size_bytes", outputFile.length());
+                DiagnosticLog.put(logContext, "prepare_ms", prepareMs);
+                DiagnosticLog.put(logContext, "convert_ms", convertMs);
+                DiagnosticLog.put(logContext, "save_ms", saveMs);
+                DiagnosticLog.put(logContext, "total_java_ms", System.currentTimeMillis() - totalStart);
+                appendLog(DiagnosticLog.conversionRecord(baseName, json, "ok", "", null, logContext));
                 runOnUiThread(() -> finishSuccess(json, prepareFinal, engineMs, savedName, folderLabel));
             } catch (Throwable error) {
                 Log.e(TAG, "转换失败", error);
@@ -773,7 +796,14 @@ public class MainActivity extends Activity {
                     message = error.toString();
                 }
                 final String shown = message;
-                appendLog(logLine(title, 0, 0, "", "fail", shown));
+                DiagnosticLog.put(logContext, "phase", phase);
+                DiagnosticLog.put(logContext, "source_size_bytes", sourceSize);
+                DiagnosticLog.put(logContext, "output_size_bytes", outputFile != null && outputFile.exists() ? outputFile.length() : 0);
+                DiagnosticLog.put(logContext, "prepare_ms", prepareMs);
+                DiagnosticLog.put(logContext, "convert_ms", convertMs);
+                DiagnosticLog.put(logContext, "save_ms", saveMs);
+                DiagnosticLog.put(logContext, "total_java_ms", System.currentTimeMillis() - totalStart);
+                appendLog(DiagnosticLog.conversionRecord(title, "{}", "fail", shown, error, logContext));
                 runOnUiThread(() -> finishFailure(shown));
             } finally {
                 closeSourceFd();
@@ -1009,13 +1039,30 @@ public class MainActivity extends Activity {
             if (stateFile.exists() && !stateFile.delete()) {
                 Log.w(TAG, "旧进度文件删除失败");
             }
+            String phase = "prepare";
+            long itemStart = System.currentTimeMillis();
+            long prepareMs = 0;
+            long convertMs = 0;
+            long saveMs = 0;
+            long sourceSize = 0;
+            final JSONObject batchContext = DiagnosticLog.context();
+            DiagnosticLog.put(batchContext, "source_kind", "archive_batch");
+            DiagnosticLog.put(batchContext, "output_target", outputTreeUri == null ? "media_store_downloads" : "saf_tree");
+            DiagnosticLog.put(batchContext, "batch_index", i);
+            DiagnosticLog.put(batchContext, "batch_total", total);
+            DiagnosticLog.put(batchContext, "options", conversionOptionsJson(passwordFile != null));
             try {
+                long prepareStart = System.currentTimeMillis();
                 File source = openSeekableSource(item.uri);
                 if (source == null) {
                     source = new File(cache, "input.zip");
                     deleteTree(source);
                     copyUriToFile(item.uri, source);
                 }
+                prepareMs = System.currentTimeMillis() - prepareStart;
+                sourceSize = source.isFile() ? source.length() : 0;
+                phase = "convert";
+                long convertStart = System.currentTimeMillis();
                 PyObject result = bridge.callAttr("convert",
                         source.getAbsolutePath(),
                         outputFile.getAbsolutePath(),
@@ -1025,6 +1072,7 @@ public class MainActivity extends Activity {
                         manualPassword,
                         prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false),
                         (prefs.getBoolean(SettingsActivity.KEY_AUTO_BOOKMARKS, true) ? 1 : 0));
+                convertMs = System.currentTimeMillis() - convertStart;
                 String json = result == null ? "{}" : result.toString();
                 int pages = parseInt(json, "page_count");
                 double seconds = parseDouble(json, "seconds");
@@ -1032,10 +1080,14 @@ public class MainActivity extends Activity {
                 if (!eng.isEmpty()) {
                     engine = eng;
                 }
+                phase = "save";
+                long saveStart = System.currentTimeMillis();
                 String baseName = safeFileName(outputBaseName(json, title));
                 Uri dstUri = createTargetDocument(baseName);
                 lastOutputUri = dstUri;
                 copyFileToUri(outputFile, dstUri);
+                saveMs = System.currentTimeMillis() - saveStart;
+                phase = "done";
                 if (outputTreeUri == null && mediaStoreAvailable()) {
                     ContentValues doneValues = new ContentValues();
                     doneValues.put(MediaStore.Downloads.IS_PENDING, 0);
@@ -1047,7 +1099,14 @@ public class MainActivity extends Activity {
                 done.add(shownTitle + "（" + pages + " 页）");
                 totalPages += pages;
                 totalSeconds += seconds;
-                appendLog(logLine(shownTitle, pages, seconds, eng, "ok", ""));
+                DiagnosticLog.put(batchContext, "phase", phase);
+                DiagnosticLog.put(batchContext, "source_size_bytes", sourceSize);
+                DiagnosticLog.put(batchContext, "output_size_bytes", outputFile.length());
+                DiagnosticLog.put(batchContext, "prepare_ms", prepareMs);
+                DiagnosticLog.put(batchContext, "convert_ms", convertMs);
+                DiagnosticLog.put(batchContext, "save_ms", saveMs);
+                DiagnosticLog.put(batchContext, "total_java_ms", System.currentTimeMillis() - itemStart);
+                appendLog(DiagnosticLog.conversionRecord(shownTitle, json, "ok", "", null, batchContext));
                 Log.i(TAG, "批量完成 " + shownTitle + " " + pages + " 页 " + seconds + "s");
                 if (deleteSourceEnabled()) {
                     deleteSourceDocument(item.uri, shownTitle);
@@ -1059,7 +1118,14 @@ public class MainActivity extends Activity {
                     message = error.toString();
                 }
                 failed.add(shownTitle + "：" + message);
-                appendLog(logLine(shownTitle, 0, 0, "", "fail", message));
+                DiagnosticLog.put(batchContext, "phase", phase);
+                DiagnosticLog.put(batchContext, "source_size_bytes", sourceSize);
+                DiagnosticLog.put(batchContext, "output_size_bytes", outputFile.exists() ? outputFile.length() : 0);
+                DiagnosticLog.put(batchContext, "prepare_ms", prepareMs);
+                DiagnosticLog.put(batchContext, "convert_ms", convertMs);
+                DiagnosticLog.put(batchContext, "save_ms", saveMs);
+                DiagnosticLog.put(batchContext, "total_java_ms", System.currentTimeMillis() - itemStart);
+                appendLog(DiagnosticLog.conversionRecord(shownTitle, "{}", "fail", message, error, batchContext));
             } finally {
                 closeSourceFd();
                 outputFile.delete();
@@ -1210,7 +1276,7 @@ public class MainActivity extends Activity {
         });
         dialog.findViewById(R.id.menu_export_log).setOnClickListener(v -> {
             dialog.dismiss();
-            startActivity(new Intent(this, SettingsActivity.class).putExtra("export_log", true));
+            startActivity(new Intent(this, LogViewerActivity.class));
         });
         dialog.show();
         if (panel != null) {
@@ -1277,18 +1343,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showExportLogDialog() {
-        File log = new File(getFilesDir(), LOG_FILE);
-        if (!log.exists() || log.length() == 0) {
-            tvStatus.setText("还没有日志，先转换一次");
-            return;
-        }
-        showSheet("导出转换日志", "日志只含书名、页数、耗时、引擎与异常信息，可发给我排障。",
-                "导出", () -> startActivity(new Intent(this, SettingsActivity.class)
-                        .putExtra("export_log", true)),
-                "取消", null, false, null, null);
-    }
-
     // ===== 输出文件名规则 =====
 
     private String outputBaseName(String json, String fallback) {
@@ -1337,13 +1391,41 @@ public class MainActivity extends Activity {
 
     // ===== 转换日志 =====
 
+    private String sourceKindLabel(int kind) {
+        if (kind == 1) return "archive";
+        if (kind == 2) return "folder_or_batch";
+        if (kind == 3) return "single_file";
+        return "unknown";
+    }
+
+    private JSONObject conversionOptionsJson(boolean hasPasswordFile) {
+        JSONObject options = DiagnosticLog.context();
+        DiagnosticLog.put(options, "fast_password",
+                prefs.getBoolean(SettingsActivity.KEY_FAST_PASSWORD, false));
+        DiagnosticLog.put(options, "auto_bookmarks",
+                prefs.getBoolean(SettingsActivity.KEY_AUTO_BOOKMARKS, true));
+        DiagnosticLog.put(options, "recursive",
+                prefs.getBoolean(SettingsActivity.KEY_RECURSIVE, false));
+        DiagnosticLog.put(options, "delete_source",
+                deleteSourceEnabled());
+        DiagnosticLog.put(options, "failure_list",
+                prefs.getBoolean(SettingsActivity.KEY_FAILURE_LIST, true));
+        DiagnosticLog.put(options, "write_log",
+                prefs.getBoolean(SettingsActivity.KEY_WRITE_LOG, true));
+        DiagnosticLog.put(options, "password_file", hasPasswordFile);
+        DiagnosticLog.put(options, "manual_password",
+                manualPassword != null && !manualPassword.isEmpty());
+        return options;
+    }
+
     private void appendLog(String entry) {
         if (!prefs.getBoolean(SettingsActivity.KEY_WRITE_LOG, true)) {
             return;
         }
         try {
             File file = new File(getFilesDir(), LOG_FILE);
-            String line = entry.replace("\\n", " ") + "\n";
+            // DiagnosticLog 已保证一条记录是一个无裸换行的 JSON 对象；这里不能再替换转义后的 \n。
+            String line = entry + "\n";
             String old = "";
             if (file.exists()) {
                 old = new String(readAllBytes(file), "UTF-8");
@@ -1377,12 +1459,7 @@ public class MainActivity extends Activity {
     }
 
     private String logLine(String name, int pages, double seconds, String engine, String status, String note) {
-        String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
-                java.util.Locale.US).format(new java.util.Date());
-        return "{\"time\":\"" + stamp + "\",\"book\":\"" + name.replace("\"", "'")
-                + "\",\"pages\":" + pages + ",\"seconds\":" + seconds
-                + ",\"engine\":\"" + engine + "\",\"status\":\"" + status
-                + "\",\"note\":\"" + note.replace("\"", "'").replace("\n", " ") + "\"}";
+        return DiagnosticLog.eventRecord(DiagnosticLog.now(), name, pages, seconds, engine, status, note);
     }
 
     // ===== 导出目录写文本（失败清单 / 日志）=====

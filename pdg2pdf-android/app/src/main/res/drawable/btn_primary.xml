@@ -2,20 +2,20 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
-            <solid android:color="#C9D6EA" />
-            <corners android:radius="27dp" />
+            <solid android:color="#C7D2E4" />
+            <corners android:radius="18dp" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <gradient android:angle="0" android:startColor="#2456C4" android:endColor="#1E48A8" />
-            <corners android:radius="27dp" />
+            <gradient android:angle="0" android:startColor="#1D4ED8" android:endColor="#1E40AF" />
+            <corners android:radius="18dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="0" android:startColor="#4C86F0" android:endColor="#2E63DC" />
-            <corners android:radius="27dp" />
+            <gradient android:angle="0" android:startColor="#3B82F6" android:endColor="#2563EB" />
+            <corners android:radius="18dp" />
         </shape>
     </item>
 </selector>

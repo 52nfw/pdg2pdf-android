@@ -2,11 +2,12 @@
 
 这个项目的规矩：**没有测试的修复不算修复**。三类测试各管一段，都能在普通开发机上跑，不需要真机。
 
-## 1. Python 引擎（124 个收集用例：123 passed / 1 skipped）
+## 1. Python 引擎（134 个收集用例：133 passed / 1 skipped）
+
+以下命令从仓库根目录执行；`pdg2pdf/` 本身是 Python 包，测试按 `from pdg2pdf...` 导入：
 
 ```bash
-cd pdg2pdf
-PYTHONPATH=. python3 -m pytest -q tests
+PYTHONPATH=. python3 -m pytest -q pdg2pdf/tests
 ```
 
 可选依赖：`djvulibre-bin`。装了才会跑「内置解码器 vs DjVuLibre 逐像素比对」那条，没装自动跳过（`pytest -q` 里显示 1 skipped），其余用例不依赖它。
@@ -34,27 +35,43 @@ gcc -O2 -shared -fPIC -o pdg2pdf/libpdg57f10.so native/pdg57f10/*.c -lm
 # DjVu 解码（Rust）
 (cd native/djvu-decoder && cargo build --release) && cp native/djvu-decoder/target/release/libpdg2pdf_djvu.so pdg2pdf/
 
-# 跑全套
-cd pdg2pdf && PDG57F10_LIB=$PWD/libpdg57f10.so PYTHONPATH=. python3 -m pytest -q tests
+# 跑全套（仍在仓库根目录）
+PDG57F10_LIB=$PWD/pdg2pdf/libpdg57f10.so PYTHONPATH=. python3 -m pytest -q pdg2pdf/tests
 ```
 
 不编这两个库的话，`test_djvunative.py` 会整体 skip、AES 的 3 条会因缺 `libpdg57f10.so` 报错——那是环境没备齐，不是回归。
 
-## 2. Java 纯逻辑（host JVM，27 / 11 / 13 / 5 / 36）
+## 2. Java 纯逻辑与文案契约（host JVM，5 / 27 / 36 / 13 / 11 / 34 / 32）
 
-这些类不依赖 Android SDK，可以直接 `javac` 编、`java` 跑：
+这些测试不依赖 Android 设备；`DiagnosticLog` 使用 `org.json`，编译和运行时需要本机 Gradle 缓存里的 JSON JAR。以下命令从仓库根目录执行：
 
 ```bash
-javac -d /tmp/t \
-  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/{NameRules,VersionTag,ScanGuard,DocumentIds}.java \
+JSON_JAR=$(find "$HOME/.gradle/caches" -name 'json-20160810.jar' | head -1)
+rm -rf /tmp/pdg-java-test && mkdir -p /tmp/pdg-java-test
+
+javac -encoding UTF-8 -cp "$JSON_JAR" -d /tmp/pdg-java-test \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/NameRules.java \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/VersionTag.java \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/ScanGuard.java \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/DocumentIds.java \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/ReleaseNotes.java \
+  pdg2pdf-android/app/src/main/java/com/pdg2pdf/android/DiagnosticLog.java \
   pdg2pdf-android/tools/*.java
 
-java -cp /tmp/t NameRulesTest      # 27 项：三级取名、无信息量包名判定、扩展名/副本序号剥离、模板变量、非法字符、空书名
-java -cp /tmp/t VersionTagTest     # 11 项：v1.2.0 / v1.10.0 逐段比较、前缀与脏后缀归一化、非版本串拒绝
-java -cp /tmp/t ScanGuardTest      # 13 项：深度 25/26、重复目录、预算边界
-java -cp /tmp/t DocumentIdsTest    #  5 项：两段/四段 URI 的 id 解析
-java -cp /tmp/t ReleaseNotesTest   # 36 项：Release 正文的 Markdown → HTML（标题/列表/引用/代码块/链接/CJK 折行）+ 更新弹窗正文拼装
+for t in DocumentIdsTest NameRulesTest ReleaseNotesTest ScanGuardTest VersionTagTest DiagnosticLogTest ContentCopyTest; do
+  java -cp "/tmp/pdg-java-test:$JSON_JAR" "$t"
+done
 ```
+
+各测试类覆盖：
+
+- `DocumentIdsTest`：5 项，两段/四段 URI 的 id 解析。
+- `NameRulesTest`：27 项，三级取名、无信息量包名、扩展名/副本序号剥离、模板变量、非法字符和空书名。
+- `ReleaseNotesTest`：36 项，Release Markdown → HTML 与更新弹窗拼装。
+- `ScanGuardTest`：13 项，深度 25/26、重复目录和预算边界。
+- `VersionTagTest`：11 项，版本号逐段比较、前缀与脏后缀归一化。
+- `DiagnosticLogTest`：34 项，JSONL 解析、筛选、报告渲染、长度截断和敏感字段兜底脱敏。
+- `ContentCopyTest`：32 项，当前教程/FAQ/设置页/抽屉/首页文案与真实代码入口的契约，防止旧文案和重复日志入口回流。
 
 `DocumentIdsTest` 里有一条**故意复现 bug** 的用例：四段 URI `content://auth/tree/<rootId>/document/<childId>`，期望拿到 `child001` 而不是 `rootId`。旧实现用 `DocumentsContract.isTreeUri()` 判断，对四段也返回 true，于是递归永远只扫第一层——这个 bug 在真机上表现为"开了递归开关却扫不出子目录"。
 
@@ -73,12 +90,14 @@ java -cp /tmp/t ReleaseNotesTest   # 36 项：Release 正文的 Markdown → HTM
 - [ ] 整包全 `0xFF` 的壳包 → 报错文案是"纯空白数据"，不是 `unrecognized`
 - [ ] 包名叫 `input.zip` 的样本 → 输出文件名不是 `input.pdf`
 - [ ] 侧边栏「使用教程」「常见问题」→ 各自打开独立页面（标题与正文都不含另一页内容），返回不白屏
+- [ ] 侧边栏「日志与诊断」→ 筛选、复制报告、导出 TXT、清空确认均可用；设置页没有重复日志/导出按钮
+- [ ] 首页密码卡片可选 TXT 表，长按可输入/修改手动密码；`#` 开头密码不被当注释
 - [ ] 有新版时侧边栏亮红点；关掉「启动时检查更新」后不再发请求
 - [ ] 点「检查更新」弹窗正文是该版 Release 正文（不是一句「有新版本」）、带发布日期，标题/列表/代码都正常，长文能滚
 - [ ] 侧边栏 / 关于页的 GitHub 入口 → 都能打开仓库
 - [ ] 版权行居中、点击无跳转
 
-合计 **187 条**（Python 95 + Java 92），徽章 `tests: 187 passing` 就是从这个数来的。
+发布前主机测试合计 **291 项通过**（Python 133 项 + Java/文案契约 158 项），另有 Python 1 项按原生库/外部工具环境跳过；徽章 `tests: 291 passing` 对应这个口径。真机 UI、SAF 和系统分享仍需按上面的手工清单验证，主机测试不能替代真机验收。
 
 ## 加测试的姿势
 

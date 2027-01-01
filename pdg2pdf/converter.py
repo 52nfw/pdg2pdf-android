@@ -26,7 +26,7 @@ from pypdf import PdfReader, PdfWriter, Transformation
 from pypdf.generic import RectangleObject
 from PIL import Image, UnidentifiedImageError
 
-from . import decoder, djvunative
+from . import decoder, djvunative, intake
 from .pdfwrite import (
     bitonal_bmp_to_pdf,
     ccitt_g4_strips_to_pdf,
@@ -84,6 +84,7 @@ class ConversionResult:
     warnings: tuple[str, ...]
     meta: dict = field(default_factory=dict)
     timings: dict = field(default_factory=dict)
+    diagnostics: dict = field(default_factory=dict)
 
 
 def _natural_key(path: Path):
@@ -321,8 +322,7 @@ def builtin_passwords() -> list[str]:
     if not path.exists():
         return []
     try:
-        with path.open("r", encoding="utf-8", errors="ignore") as handle:
-            return [line.strip() for line in handle if line.strip()]
+        return intake.read_password_lines(path)
     except OSError:
         return []
 
@@ -333,16 +333,8 @@ def _password_encodings(value: str) -> list[bytes]:
     实测中文密码（如「J建设美丽中国！2035实现民族复兴y」）只有 GBK 能解开 AES 包，
     纯 UTF-8 必然失败——这是早期版本「密码明明对却解不开」的直接原因之一。
     """
-    result: list[bytes] = []
-    if not value.isascii():
-        try:
-            result.append(value.encode("gbk"))
-        except UnicodeEncodeError:
-            pass
-    for encoded in (value.encode("utf-8"),):
-        if encoded not in result:
-            result.append(encoded)
-    return result
+    # 老中文压缩工具可能使用 GBK/Big5 字节；UTF-8 放最后，保持新格式规范路径优先。
+    return intake.password_byte_candidates(value)
 
 
 def _name_candidates(path: Path) -> list[bytes]:
@@ -533,6 +525,13 @@ def open_book(
 ) -> _Book:
     """打开目录 / ZIP(UVZ) / 单个文件，统一返回可迭代的书源。"""
     source = Path(source).expanduser()
+    file_sniff = None
+    if source.is_file():
+        try:
+            with source.open("rb") as handle:
+                file_sniff = intake.sniff_bytes(handle.read(68), source.suffix)
+        except OSError:
+            file_sniff = None
     if source.is_dir():
         members: list[tuple[str, Callable[[], bytes]]] = []
         if progress:
@@ -587,7 +586,10 @@ def open_book(
             load, load_head = _make_loaders(item)
             members.append((name, load, load_head))
         if not members:
+            non_book = intake.classify_non_book_zip(item.filename for item in archive.infolist())
             archive.close()
+            if non_book:
+                raise ValueError(f"这是{non_book}，不是包含 PDG/图片页的书籍压缩包")
             raise ValueError("No supported image or PDG pages were found")
         info_bytes = contents_bytes = None
         meta_bytes = None
@@ -621,6 +623,11 @@ def open_book(
             contents_path.read_bytes() if contents_path else None,
         )
 
+    if file_sniff is not None and not file_sniff.supported:
+        detail = f"{file_sniff.label}暂不支持"
+        if file_sniff.hint:
+            detail += f"：{file_sniff.hint}"
+        raise ValueError(detail)
     raise ValueError("Input must be a directory, a ZIP/UVZ archive, or a single PDG/image file")
 
 
@@ -1308,9 +1315,13 @@ def convert_book(
         _stat("open", time.perf_counter() - started)
         try:
             files = book.pages
+            number_gaps = intake.detect_numeric_gaps(page.name for page in files)
             image_widths: list[int] = []
             valid_files: list[_PageRef] = []
             blank_pages = 0
+            effective_dpi = 0
+            workers = 0
+            bookmark_count = 0
             for page in files:
                 probe_started = time.perf_counter()
                 relative_name = unicodedata.normalize("NFC", _repair_legacy_path_text(page.name))
@@ -1443,6 +1454,7 @@ def convert_book(
                         parents = parents[: level + 1]
                         item = pdf.add_outline_item(title=title, page_number=target, parent=parents[-1])
                         parents.append(item)
+                    bookmark_count = len(bookmarks)
             write_started = time.perf_counter()
             with open(output, "wb") as output_file:
                 pdf.write(output_file)
@@ -1456,4 +1468,16 @@ def convert_book(
         tuple(warnings),
         _normalize_meta(info),
         {key: round(value, 3) for key, value in timings.items()},
+        {
+            "input_pages": len(files),
+            "valid_pages": len(valid_files),
+            "skipped_pages": len(warnings),
+            "blank_pages": blank_pages,
+            "bookmarks": bookmark_count,
+            "workers": workers,
+            "effective_dpi": round(effective_dpi, 1) if effective_dpi else 0,
+            "image_width_min": min(image_widths) if image_widths else 0,
+            "image_width_max": max(image_widths) if image_widths else 0,
+            "number_gaps": number_gaps,
+        },
     )

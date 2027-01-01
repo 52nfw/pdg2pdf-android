@@ -3,17 +3,12 @@ package com.pdg2pdf.android;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import android.os.Bundle;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.Toast;
-
-import java.io.File;
-import java.io.OutputStream;
 
 /** 设置页：命名规则、密码策略、日志与失败清单。修改即写 SharedPreferences。 */
 public class SettingsActivity extends Activity {
@@ -27,8 +22,6 @@ public class SettingsActivity extends Activity {
     static final String KEY_DELETE_SOURCE = "delete_source_after";
     static final String KEY_AUTO_BOOKMARKS = "auto_bookmarks"; // true=每页一个书签（兜底），false=不打
     static final String KEY_CHECK_UPDATE = "check_update";     // true=启动时问一次 GitHub
-
-    private static final int REQ_EXPORT_LOG = 41;
 
     private SharedPreferences prefs;
 
@@ -131,10 +124,6 @@ public class SettingsActivity extends Activity {
 
         findViewById(R.id.btn_settings_back).setOnClickListener(v -> saveAndFinish());
         findViewById(R.id.btn_settings_up).setOnClickListener(v -> saveAndFinish());
-        findViewById(R.id.btn_export_log).setOnClickListener(v -> exportLog());
-        if (getIntent() != null && getIntent().getBooleanExtra("export_log", false)) {
-            findViewById(R.id.btn_export_log).post(this::exportLog);
-        }
     }
 
     /** 电池优化白名单状态由系统持有，每次回到设置页都重读一次。 */
@@ -199,50 +188,5 @@ public class SettingsActivity extends Activity {
                 .putBoolean(KEY_DELETE_SOURCE, ((Switch) findViewById(R.id.sw_delete_source)).isChecked())
                 .apply();
         finish();
-    }
-
-    private void exportLog() {
-        File log = new File(getFilesDir(), MainActivity.LOG_FILE);
-        if (!log.exists()) {
-            Toast.makeText(this, "还没有日志，先转换一次再来", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("text/plain");
-        intent.putExtra(Intent.EXTRA_TITLE, "pdg2pdf-log.txt");
-        startActivityForResult(intent, REQ_EXPORT_LOG);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_EXPORT_LOG || resultCode != RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-        Uri target = data.getData();
-        try (OutputStream output = getContentResolver().openOutputStream(target)) {
-            File log = new File(getFilesDir(), MainActivity.LOG_FILE);
-            byte[] bytes = readAll(log);
-            if (output != null) {
-                output.write(bytes);
-                output.flush();
-            }
-            Toast.makeText(this, "日志已导出", Toast.LENGTH_SHORT).show();
-        } catch (Exception error) {
-            Toast.makeText(this, "导出失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private byte[] readAll(File file) throws Exception {
-        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
-        try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
-            byte[] chunk = new byte[8192];
-            int read;
-            while ((read = input.read(chunk)) != -1) {
-                buffer.write(chunk, 0, read);
-            }
-        }
-        return buffer.toByteArray();
     }
 }

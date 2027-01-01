@@ -40,19 +40,23 @@ def _progress(current: int, total: int, message: str) -> None:
 
 
 def read_passwords(path: str) -> list[str]:
-    """读取密码表：一行一个，保留行内空格，去掉换行与空行。"""
+    """读取密码表：自动识别 UTF-8 BOM/UTF-16/GB18030/Big5，保留 # 等密码字符。"""
     if not path or not os.path.exists(path):
         return []
-    words: list[str] = []
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            for line in handle:
-                word = line.rstrip("\r\n")
-                if word.strip():
-                    words.append(word)
-    except OSError:
-        return []
-    return words
+        from pdg2pdf.intake import read_password_lines
+        return read_password_lines(path)
+    except Exception:
+        words: list[str] = []
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    word = line.strip()
+                    if word:
+                        words.append(word)
+        except OSError:
+            return []
+        return words
 
 
 def password_count(path: str) -> int:
@@ -101,9 +105,11 @@ def convert(
     from pdg2pdf.converter import builtin_passwords
 
     # 内置表先行（前 1.3k 条覆盖绝大多数书源），用户自己的表随后补充，去重保序
+    builtin_words = list(builtin_passwords())
+    custom_words = read_passwords(passwords_file)
     merged: list[str] = []
     seen: set[str] = set()
-    for word in list(builtin_passwords()) + read_passwords(passwords_file):
+    for word in builtin_words + custom_words:
         if word not in seen:
             seen.add(word)
             merged.append(word)
@@ -129,9 +135,16 @@ def convert(
             "warnings": list(result.warnings),
             "seconds": round(time.time() - started, 1),
             "passwords": len(passwords),
+            "password_sources": {
+                "builtin_available": len(builtin_words),
+                "custom_file": len(custom_words),
+                "manual": bool(manual_password),
+                "fast_only": bool(fast_password_only),
+            },
             "engine": engine_name(),
             "meta": {k: v for k, v in (result.meta or {}).items() if isinstance(v, str)},
             "timings": dict(getattr(result, "timings", {}) or {}),
+            "diagnostics": dict(getattr(result, "diagnostics", {}) or {}),
             "title": title.strip(),
             "book_title": (result.meta or {}).get("book_title", ""),
             "inner_title": (result.meta or {}).get("inner_title", ""),

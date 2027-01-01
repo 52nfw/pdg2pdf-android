@@ -147,8 +147,8 @@ cd pdg2pdf-android/pdg2pdf-android
 
 | 层 | 命令 | 现状 |
 |---|---|---|
-| Python 引擎 | `cd pdg2pdf && PYTHONPATH=. python3 -m pytest -q tests` | 123 passed / 1 skipped |
-| Java 纯逻辑（host JVM） | `javac` + `java NameRulesTest / VersionTagTest / ScanGuardTest / DocumentIdsTest / ReleaseNotesTest` | 27/27 · 11/11 · 13/13 · 5/5 · 36/36 |
+| Python 引擎（仓库根目录执行） | `PYTHONPATH=. python3 -m pytest -q pdg2pdf/tests` | 133 passed / 1 skipped |
+| Java 纯逻辑与文案契约（host JVM） | `javac` + `java DocumentIdsTest / NameRulesTest / ReleaseNotesTest / ScanGuardTest / VersionTagTest / DiagnosticLogTest / ContentCopyTest` | 5/5 · 27/27 · 36/36 · 13/13 · 11/11 · 34/34 · 32/32 |
 
 跑 Python 那套要先有两个桌面 `.so`：`libpdg57f10.so`（`gcc -O2 -shared -fPIC -o pdg2pdf/libpdg57f10.so native/pdg57f10/*.c -lm`）和 `libpdg2pdf_djvu.so`（`cd native/djvu-decoder && cargo build --release && cp target/release/libpdg2pdf_djvu.so ../../pdg2pdf/`）。缺了它们，AES 与 DjVu 两组用例会 skip，不是失败。
 
@@ -172,7 +172,7 @@ cd pdg2pdf-android/pdg2pdf-android
 <details>
 <summary><b>密码表里 6 万条都试过了还是不对？</b></summary>
 
-三种可能：一，这个包用的是私有密码，不在公开集合里；二，密码含非 GBK 字符（读秀早期实现按 GBK 编码传密码，我们沿用同一约定）；三，包本身损坏。可以在设置里挂自己的密码表再试。
+可能是私有密码不在公开集合、包本身损坏，或密码复制后含不可见字符。应用会为每条文本密码生成 UTF-8、GBK、Big5 字节候选；可在首页第 2 步挂自选 TXT 表，或长按密码卡片临时输入。`#` 开头的行也按真实密码处理。
 </details>
 
 <details>
@@ -208,7 +208,7 @@ cd pdg2pdf-android/pdg2pdf-android
 <details>
 <summary><b>能转 DJVU / PDF / EPUB 吗？</b></summary>
 
-分两种情况。**PDG 包里藏着的 DjVu 页面**能转——1.26.0 起解码器随包分发，手机上直接出 PDF，295 页真实样本与 DjVuLibre 逐页比对完全一致。**独立的 `.djvu` 文件**还不行：入口只做 PDG 书包，单份 `.djvu` 请先用桌面端 `ddjvu` 转成 PDF。PDF / EPUB 与本项目无关。
+分情况看。**PDG 包里藏着的 DjVu 页面**能转——1.26.0 起解码器随包分发，手机上直接出 PDF，295 页真实样本与 DjVuLibre 逐页比对完全一致。**独立的 `.djvu` 文件**还不支持。简单、未加密的 PDF 可作为页面素材参与组装，但复杂加密 PDF、表单和重排版不保证；EPUB、Office 等流式文档不是扫描书包，7z/RAR/CBR 等容器也需要先在电脑上解包。
 </details>
 
 ## 已知限制
@@ -226,6 +226,7 @@ cd pdg2pdf-android/pdg2pdf-android
 - [x] 文件名兜底规则 + 检查更新（1.23.0）
 - [x] 更新弹窗里直接显示该版 Release 原文（1.25.1）
 - [x] 内置 DjVu 解码器，整本 DjVu 载荷的书在手机上也能转（1.26.0）
+- [x] 应用内诊断日志查看、筛选、复制/导出与清空（1.27.0）
 - [ ] 真机截图与动图（欢迎 PR 贡献）
 - [ ] 转换队列的暂停/继续
 - [ ] 输出目录自定义 + SAF 持久授权
@@ -241,7 +242,7 @@ cd pdg2pdf-android/pdg2pdf-android
 
 **想法是人出的。** 要解决什么问题、读秀的包到底长什么样、无损优先还是省体积优先、密码该怎么找、界面上该有几颗按钮、哪句报错值得说人话——这些判断来自一个天天用这工具的人，是在几十本真书、几百次失败里磨出来的，不是让模型自由发挥。
 
-**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。仓库里那 124 个 Python 收集用例（123 通过、1 个按环境跳过）和 92 条纯 Java 测试，就是这套流程的产物——也是唯一能证明"AI 写的代码没写坏"的东西。
+**代码主要是 AI 写的。** 具体到每一行 Python、Java、XML，大部分由 AI 在人的指令下产出；人负责定方向、挑毛病、拿真机验、打回来重写。发布前主机测试为 Python 133 项通过、1 项按环境跳过，Java/文案契约 158 项通过；这些自动化用例能锁住已复现的问题，但不能替代真机 SAF、系统分享和厂商后台策略验收。
 
 **所以：** 如果你的组织、项目或个人原则不接受 AI 参与创作，这个工具就不适合你。不用勉强，桌面端的 [pdg2pdf-linux](https://github.com/dandelions/pdg2pdf-linux) 很好用，自己重写一个也很好。我们不会为了讨好谁而谎称"纯手工打磨"。
 

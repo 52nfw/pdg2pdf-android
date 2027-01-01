@@ -39,7 +39,7 @@
                 android:layout_weight="1"
                 android:text="设置"
                 android:textColor="#1B2431"
-                android:textSize="27sp"
+                android:textSize="22sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -283,7 +283,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="记录"
+                android:text="转换辅助与记录"
                 android:textColor="#1B2431"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -299,7 +299,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="后台全速（忽略电池优化，息屏也按前台算力跑）"
+                    android:text="后台全速（申请忽略电池优化，减少息屏限速）"
                     android:textColor="#333F52"
                     android:textSize="14sp" />
 
@@ -368,7 +368,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="记录转换日志（最近 30 条）"
+                    android:text="记录转换诊断日志（最近 30 次）"
                     android:textColor="#333F52"
                     android:textSize="14sp" />
 
@@ -379,18 +379,6 @@
                     android:thumbTint="#FFFFFF"
                     android:trackTint="@drawable/radio_tint" />
             </LinearLayout>
-
-            <Button
-                android:id="@+id/btn_export_log"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/btn_secondary"
-                android:stateListAnimator="@null"
-                android:text="导出日志"
-                android:textAllCaps="false"
-                android:textColor="#2E63DC"
-                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- 更新 -->
